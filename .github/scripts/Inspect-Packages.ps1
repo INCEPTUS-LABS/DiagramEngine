@@ -305,7 +305,7 @@ if ($PSBoundParameters.ContainsKey('LocalQualificationReceipt') -or $PSBoundPara
 $firstPublic = Get-RecordedPublicFirstVersion $configuration
 if ($null -eq $qualification) { Assert-PublicationBaseline $Version $baselinePackages $firstPublic }
 else { Assert-LocalQualificationOfficialBaseline $baselinePackages }
-$firstPublicPatch = $null -eq $qualification -and $Version -ceq '2.0.1' -and $firstPublic -eq [version]'2.0.1'
+$isFirstPublicPatch = $null -eq $qualification -and $Version -ceq '2.0.1' -and $firstPublic -eq [version]'2.0.1'
 $actualHead = git rev-parse HEAD
 Require ($LASTEXITCODE -eq 0) 'Could not resolve source HEAD.'
 $workingTreeStatus = @(git status --porcelain=v1 --untracked-files=all)
@@ -321,7 +321,7 @@ $sourceInventory = @($sourceFiles | Where-Object { Test-Path -LiteralPath $_ -Pa
 Assert-PackageInventory $PackageDirectory $Version
 $sourceManifest = Join-Path $PackageDirectory 'source-state.json'
 $sourceState = [ordered]@{ ArtifactKind = $artifactKind; SourceHead = $Commit; WorkingTreeDirty = $workingTreeStatus.Count -gt 0; GitStatus = $workingTreeStatus; Files = $sourceInventory }
-if ($firstPublicPatch) {
+if ($isFirstPublicPatch) {
     $sourceState.Public2xFirstVersion = $firstPublic.ToString()
     $sourceState.ReleaseNotesBasis = 'PublicFirst2x'
 }
@@ -452,7 +452,7 @@ $records = foreach ($id in $family) {
             EmbeddedSources = @($embeddedSources)
             Dependencies = @($dependencies | ForEach-Object { "$($_.id) $($_.version)" })
         }
-        if ($firstPublicPatch) {
+        if ($isFirstPublicPatch) {
             $record.Public2xFirstVersion = $firstPublic.ToString()
             $record.ReleaseNotesBasis = 'PublicFirst2x'
         }

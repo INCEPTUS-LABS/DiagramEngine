@@ -226,6 +226,80 @@ public sealed partial class A3ReleaseToolingTests
             }
         }
         Assert.Equal(14, Directory.EnumerateFiles(packages).Count(file => Path.GetExtension(file) is ".nupkg" or ".snupkg"));
+
+        // Run initialization, selection and both provenance branches in the dot-sourced helper's scope.
+        var inspected = await RunInitializedPublicInspectorAsync(fixture.Directory, $$"""
+            $PackageDirectory = {{Quote(packages)}}
+            Assert-PackageInventory $PackageDirectory $Version
+            {{InspectorSection("$sourceState = [ordered]", "$sourceState | ConvertTo-Json")}}
+            Require ($sourceState.Public2xFirstVersion -ceq '2.0.1' -and $sourceState.ReleaseNotesBasis -ceq 'PublicFirst2x') 'Source provenance'
+
+            {{InspectorSection("$releaseNotesPath = Join-Path", "Require ($metadata.repository.url")}}
+                    {{InspectorSection("Assert-PackageReleaseNotes $id ", "foreach ($document in @(")}}
+                    $truncated = $expectedReleaseNotes.Substring(0, $expectedReleaseNotes.Length - 1)
+                    $altered = $expectedReleaseNotes.Replace('Patch.', 'Other.')
+                    foreach ($label in @($id, "$id symbols")) {
+                        foreach ($invalid in @('', $truncated, $altered)) {
+                            try { Assert-PackageReleaseNotes $label $invalid $expectedReleaseNotes }
+                            catch {
+                                $reason = if ($invalid.Length) { 'Cumulative release notes metadata' } else { 'Release notes metadata length' }
+                                if ($_.Exception.Message -cne "$($reason): $label") { throw }
+                                continue
+                            }
+                            throw "Accepted missing, truncated or altered notes for $label"
+                        }
+                    }
+                    $record = [ordered]@{ PackageId = $id }
+                    {{InspectorSection("if (", "$records | ConvertTo-Json")}}
+            $records | ConvertTo-Json -Compress
+            """);
+        Assert.True(inspected.ExitCode == 0, inspected.Output);
+        using var records = JsonDocument.Parse(inspected.Output);
+        Assert.Equal(LiveFamily, records.RootElement.EnumerateArray().Select(row => row.GetProperty("PackageId").GetString()));
+        Assert.All(records.RootElement.EnumerateArray(), row =>
+        {
+            Assert.Equal("2.0.1", row.GetProperty("Public2xFirstVersion").GetString());
+            Assert.Equal("PublicFirst2x", row.GetProperty("ReleaseNotesBasis").GetString());
+        });
+    }
+
+    [Theory]
+    [InlineData(LiveBlazor, false)]
+    [InlineData(LiveBlazor, true)]
+    [InlineData("Inceptus.DiagramEngine.Contracts", false)]
+    [InlineData("Inceptus.DiagramEngine.Contracts", true)]
+    public async Task InitializedPublicInspectorRejectsMissingOrReversedSections(string id, bool reversed)
+    {
+        const string patch = "## 2.0.1\n\n- Patch.";
+        var text = reversed ? "## 2.0.0\n\n- Architecture.\n\n" + patch : patch;
+        var result = await RunInitializedPublicInspectorAsync(RepositoryRoot, $$"""
+            $id = {{Quote(id)}}
+            $releaseNotesText = {{Quote(text)}}
+            {{InspectorSection("$baseline = $baselinePackages", "$archive = Join-Path $PackageDirectory")}}
+            """);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("The first PUBLIC 2.x notes must contain exactly sections", result.Output, StringComparison.Ordinal);
+    }
+
+    private static Task<(int ExitCode, string Output)> RunInitializedPublicInspectorAsync(string directory, string exercise) =>
+        RunInspectorFunctionsAsync($$"""
+            Set-Location -LiteralPath {{Quote(directory)}}
+            $Version = '2.0.1'
+            $Commit = 'a' * 40
+            $RequireSourceLink = $true
+            {{InspectorSection("Require ($Commit -cmatch", "$actualHead = git rev-parse HEAD")}}
+            {{exercise}}
+            """, historical: false);
+
+    // Reuse live statements without invoking the unrelated Git, Source Link and distribution checks on synthetic packages.
+    private static string InspectorSection(string startMarker, string endMarker)
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot, ".github/scripts/Inspect-Packages.ps1"));
+        var end = source.IndexOf(endMarker, StringComparison.Ordinal);
+        Assert.True(end > 0, endMarker);
+        var start = source.LastIndexOf(startMarker, end, StringComparison.Ordinal);
+        Assert.True(start >= 0, startMarker);
+        return source[start..end];
     }
 
     [Theory]
