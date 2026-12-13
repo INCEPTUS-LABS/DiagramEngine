@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -43,7 +43,7 @@ public sealed partial class PhaseA1211MovePreviewIntegrationTests
         Assert.True((await test.Session.UpdateEditorStateAsync(new EditorStateSnapshot(
             viewport: new ViewportSnapshot(zoom, default)))).Succeeded);
         var pool = poolIndex == 1 ? new SemanticElementId("test:a122:pool-b") : poolC;
-        var created = await test.PlaceServiceTaskAsync(pool, new PointD(180, 120));
+        var created = await test.PlaceAndSelectServiceTaskAsync(pool, new PointD(180, 120));
         Assert.Equal(created.Id, Assert.Single(test.State.EditorState.Selection));
         await using var interaction = test.CreateInteractionController();
         for (var repeat = 0; repeat < 2; repeat++)

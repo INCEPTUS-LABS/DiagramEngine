@@ -30,7 +30,7 @@ public sealed partial class StableSpatialRoutingPreparationTests
         var scope = Assert.Single(document.VisualModel.RoutingScopes!.Value);
         var before = NativeDocumentSerializer.Export(document);
         fixture.Policy.Searches.Clear();
-        var builder = new PublishedProcessPackageBuilder(new TwoBranchesTokenClassifier());
+        var builder = new PublishedProcessPackageBuilder(new TwoBranchesTokenClassifier(), Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create());
         var expanded = CaptureSpatialPresentation(fixture, ModelProfileElementViewStateSnapshot.Empty);
         var expandedPackage = builder.Build(expanded);
         Assert.True(expandedPackage.Succeeded, Describe(expandedPackage.Diagnostics));

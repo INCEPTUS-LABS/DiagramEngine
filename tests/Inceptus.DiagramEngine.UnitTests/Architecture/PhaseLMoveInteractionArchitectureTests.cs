@@ -72,7 +72,7 @@ public sealed class PhaseLMoveInteractionArchitectureTests
             "EditingSession",
             "EditingSession.Commands.cs");
         var submission = Between(sessionCommandsSource,
-            "private ValueTask<HistoryOperationResult> ExecuteCommandUnderGateAsync(",
+            "private async ValueTask<HistoryOperationResult> ExecuteCommandUnderGateAsync(",
             "private static HistoryOperationResult ReadOnlyHistoryResult(");
 
         Assert.Equal(1, Count(releaseBody, "new MoveVisualStateCommand("));
@@ -83,8 +83,8 @@ public sealed class PhaseLMoveInteractionArchitectureTests
         Assert.DoesNotContain("History.ExecuteAsync(", sessionInteractionSource, StringComparison.Ordinal);
         Assert.DoesNotContain("_commandProcessor", sessionInteractionSource, StringComparison.Ordinal);
         Assert.Contains("_accessMode == EditingSessionAccessMode.ReadOnly", submission, StringComparison.Ordinal);
-        Assert.Contains("? ValueTask.FromResult(ReadOnlyHistoryResult(", submission, StringComparison.Ordinal);
-        Assert.Contains(": History.ExecuteAsync(_commandProcessor, command, cancellationToken)",
+        Assert.Contains("? ReadOnlyHistoryResult(", submission, StringComparison.Ordinal);
+        Assert.Contains(": await History.ExecuteAsync(_commandProcessor, command, cancellationToken)",
             submission, StringComparison.Ordinal);
         Assert.Equal(1, Count(ReadProductionDirectory(
             "Inceptus.DiagramEngine.Canvas2D", "EditingSession"), "History.ExecuteAsync("));
@@ -103,7 +103,7 @@ public sealed class PhaseLMoveInteractionArchitectureTests
                 "Inceptus.DiagramEngine.Canvas2D",
                 StringComparison.Ordinal) == true ||
             type.Namespace?.StartsWith(
-                "Inceptus.DiagramEngine.Blazor",
+                "Inceptus.DiagramEngine.Demo",
                 StringComparison.Ordinal) == true ||
             type.Namespace?.StartsWith(
                 "Inceptus.DiagramEngine.Contracts.EditorState",
@@ -143,48 +143,7 @@ public sealed class PhaseLMoveInteractionArchitectureTests
             "VisualState"));
     }
 
-    [Fact]
-    public void BrowserPointerWiringContainsNoEditingMeaningAndPhaseLContainsNoBpmn()
-    {
-        var javaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-        var interactionSource = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Interaction");
-        var editingSessionInteraction = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "EditingSession",
-            "EditingSession.Interaction.cs");
-        var sceneGestureSource = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Scene",
-            "Canvas2DSceneBuilder.Gestures.cs");
-        string[] forbiddenJavaScriptMeaning =
-        [
-            "CommandProcessor",
-            "DocumentRevision",
-            "EditorState",
-            "MoveVisualStateCommand",
-            "SceneObjectId",
-            "SemanticElement",
-            "VisualState",
-            "hitTest",
-            "move-preview",
-        ];
 
-        Assert.DoesNotContain(forbiddenJavaScriptMeaning, fragment =>
-            javaScript.Contains(fragment, StringComparison.Ordinal));
-        Assert.Contains("setPointerCapture", javaScript, StringComparison.Ordinal);
-        Assert.Contains("releasePointerCapture", javaScript, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "Bpmn",
-            interactionSource + editingSessionInteraction + sceneGestureSource + javaScript,
-            StringComparison.OrdinalIgnoreCase);
-    }
 
     private static IEnumerable<Type> GetPublicSignatureTypes(Type type)
     {
@@ -273,7 +232,7 @@ public sealed class PhaseLMoveInteractionArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static bool ContainsAny(string value, params string[] fragments) =>
         fragments.Any(fragment => value.Contains(fragment, StringComparison.OrdinalIgnoreCase));

@@ -102,17 +102,21 @@ public static class OrganizationalPoolActions
         bool isCurrentlyCollapsed)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return IsExactActivePool(
-                request.Document,
-                request.ActiveScopeId,
-                request.TargetSemanticElementId) &&
-            request.ModelProfileViewState.IsEffectivelyVisible(
-                OrganizationalModelProfile.Id,
-                request.Document.SemanticModel.ModelProfiles) &&
+        return CanSetExpanded(request.Document, request.ActiveScopeId, request.TargetSemanticElementId,
+                request.ModelProfileViewState) &&
             request.ModelProfileElementViewState.IsCollapsed(
                 OrganizationalModelProfile.Id,
                 request.TargetSemanticElementId) == isCurrentlyCollapsed;
     }
+
+    internal static bool CanSetExpanded(DocumentSnapshot document, DocumentScopeId scope, SemanticElementId pool,
+        Inceptus.DiagramEngine.Contracts.Profiles.ModelProfileViewStateSnapshot visibility) =>
+        IsExactActivePool(document, scope, pool) && visibility.IsEffectivelyVisible(OrganizationalModelProfile.Id, document.SemanticModel.ModelProfiles);
+
+    internal static bool CanMove(DocumentSnapshot document, DocumentScopeId scope, SemanticElementId pool,
+        OrganizationalPoolMoveDirection direction, bool laneOnly) =>
+        document.SemanticModel.ModelProfiles.IsAvailable(OrganizationalModelProfile.Id) &&
+        IsExactActivePool(document, scope, pool) && OrganizationalPoolOrdering.CanMove(document, scope, pool, direction, laneOnly);
 
     private static bool CommandActionIsApplicable(
         SemanticSceneCommandActionRequest request,
@@ -120,18 +124,7 @@ public static class OrganizationalPoolActions
         bool laneOnly)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!request.Document.SemanticModel.ModelProfiles.IsAvailable(
-                OrganizationalModelProfile.Id) ||
-            !IsExactActivePool(
-                request.Document,
-                request.ActiveScopeId,
-                request.TargetSemanticElementId))
-        {
-            return false;
-        }
-
-        return OrganizationalPoolOrdering.CanMove(request.Document, request.ActiveScopeId,
-            request.TargetSemanticElementId, direction, laneOnly);
+        return CanMove(request.Document, request.ActiveScopeId, request.TargetSemanticElementId, direction, laneOnly);
     }
 
     private static bool IsExactActivePool(

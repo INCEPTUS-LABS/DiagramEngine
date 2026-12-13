@@ -1,5 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -23,10 +23,10 @@ public sealed class PhaseN90ActivityAttachmentScopeIntegrationTests
     [Fact]
     public async Task ChildAttachmentRetainedGeometryAndInactiveScopeHistoryStayExact()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = Renderer("phase-n90-child-attachment-cache");
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -195,10 +195,10 @@ public sealed class PhaseN90ActivityAttachmentScopeIntegrationTests
     [Fact]
     public async Task NestedAttachmentAndOutgoingRouteRemainScopeLocalAcrossNavigation()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = Renderer("phase-n90-nested-attachment-cache");
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -340,10 +340,10 @@ public sealed class PhaseN90ActivityAttachmentScopeIntegrationTests
     [Fact]
     public async Task NavigationAndAttachmentMutationUndoRedoInOneExactChronology()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = Renderer("phase-n90-mixed-scope-history");
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -428,7 +428,7 @@ public sealed class PhaseN90ActivityAttachmentScopeIntegrationTests
         Assert.Equal(createdBounds, NodeGeometry(session, boundaryId).Bounds);
     }
 
-    private static VisualStateSnapshot BoundaryVisual(DocumentCanvasComposition composition) =>
+    private static VisualStateSnapshot BoundaryVisual(NativePipelineFixture composition) =>
         Assert.Single(
             composition.Document.VisualModel.VisualStates,
             visual => visual.Id == BpmnDemoPipeline.ProcessOrderReviewTimeoutEventVisualId);
@@ -506,7 +506,7 @@ public sealed class PhaseN90ActivityAttachmentScopeIntegrationTests
     private static Canvas2DRenderer Renderer(string canvasId)
     {
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;

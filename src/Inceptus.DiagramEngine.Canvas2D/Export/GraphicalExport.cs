@@ -5,20 +5,20 @@ using Inceptus.DiagramEngine.Contracts.Geometry;
 
 namespace Inceptus.DiagramEngine.Canvas2D.Export;
 
-public enum GraphicalExportFormat { Svg, Png }
-public enum GraphicalExportStatus { Succeeded, Failed, Cancelled }
+internal enum GraphicalExportFormat { Svg, Png }
+internal enum GraphicalExportStatus { Succeeded, Failed, Cancelled }
 
 /// <summary>Logical margin and raster scale, independent of the editor viewport.</summary>
-public sealed record GraphicalExportOptions(double Margin = 24, double RasterScale = 2)
+internal sealed record GraphicalExportOptions(double Margin = 24, double RasterScale = 2)
 {
     // A bounded allocation policy, checked again by the browser before creating a canvas.
     public const int MaximumPixelDimension = 16384;
     public const long MaximumPixelCount = 32 * 1024 * 1024;
 }
 
-public sealed record GraphicalExportArtifact(string FileName, string ContentType, ImmutableArray<byte> Content);
+internal sealed record GraphicalExportArtifact(string FileName, string ContentType, ImmutableArray<byte> Content);
 
-public sealed record GraphicalExportResult(
+internal sealed record GraphicalExportResult(
     GraphicalExportStatus Status, GraphicalExportArtifact? Artifact, ImmutableArray<Diagnostic> Diagnostics)
 {
     public bool Succeeded => Status == GraphicalExportStatus.Succeeded && Artifact is not null;
@@ -34,7 +34,7 @@ public sealed record GraphicalExportResult(
 }
 
 /// <summary>Detached, ordered graphics shared by both exporters. Contains no editor state.</summary>
-public sealed class PreparedGraphicalScene
+internal sealed class PreparedGraphicalScene
 {
     internal PreparedGraphicalScene(ImmutableArray<Canvas2DSceneItem> items, RectD bounds, GraphicalExportOptions options)
     { Items = items; Bounds = bounds; Options = options; }
@@ -44,7 +44,7 @@ public sealed class PreparedGraphicalScene
     public GraphicalExportOptions Options { get; }
 }
 
-public sealed record GraphicalExportPreparationResult(PreparedGraphicalScene? Scene, ImmutableArray<Diagnostic> Diagnostics)
+internal sealed record GraphicalExportPreparationResult(PreparedGraphicalScene? Scene, ImmutableArray<Diagnostic> Diagnostics)
 {
     public bool Succeeded => Scene is not null;
 }
@@ -54,7 +54,7 @@ public sealed record GraphicalExportPreparationResult(PreparedGraphicalScene? Sc
 /// font values must be base64 TrueType/OpenType/WOFF/WOFF2 data URIs. The caller must have embedding rights.
 /// External URLs and SVG image payloads are deliberately unsupported.
 /// </summary>
-public sealed record GraphicalExportResources
+internal sealed record GraphicalExportResources
 {
     public ImmutableDictionary<string, string> Images { get; init; } = ImmutableDictionary<string, string>.Empty;
     public ImmutableDictionary<string, string> Fonts { get; init; } = ImmutableDictionary<string, string>.Empty;

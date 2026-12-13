@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
+using Inceptus.DiagramEngine.Contracts.Hosting;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -18,7 +18,7 @@ using Inceptus.DiagramEngine.Contracts.Properties;
 using Inceptus.DiagramEngine.Contracts.Routing;
 using Inceptus.DiagramEngine.Contracts.Toolbox;
 using Inceptus.DiagramEngine.Contracts.Visuals;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
+
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -41,7 +41,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     [Fact]
     public async Task DemoCompletesInclusiveSplitAndJoinThroughTheWholePipeline()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var document = harness.Composition.Document.CaptureSnapshot();
         var graph = Assert.IsType<ProjectedGraph>(harness.State.ProjectedGraph);
         var layout = Assert.IsType<LayoutResult>(harness.State.LayoutResult);
@@ -182,7 +182,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     [Fact]
     public async Task PropertiesEditCodeNameDescriptionAndHistoryWithoutElementNumber()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
 
         await EditPropertyRoundTripAsync(
             harness,
@@ -203,13 +203,11 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
             "Select one or more optional process branches.",
             "Select one or more optional service branches.\nConditions remain deferred.");
 
-        var properties = await harness.OpenNodePropertiesAsync(
+        var properties = harness.Inspect(
             BpmnDemoPipeline.InclusiveSplitGatewayVisualId);
-        Assert.Equal(BpmnDemoPipeline.InclusiveSplitGatewayId, properties.SemanticId);
-        Assert.Equal(BpmnDemoPipeline.InclusiveSplitGatewayVisualId, properties.VisualStateId);
-        Assert.Equal(BpmnSemanticTypes.InclusiveGateway, properties.TypeId);
+        Assert.Equal("bpmn:properties/" + BpmnSemanticTypes.InclusiveGateway.Value, properties.SchemaId);
         Assert.Collection(
-            properties.DataFields,
+            properties.Fields.Where(field => !field.Id.StartsWith("visual:", StringComparison.Ordinal)),
             field => AssertField(
                 field,
                 "code",
@@ -225,10 +223,10 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
                 "description",
                 BpmnSemanticProperties.Description,
                 "Select one or more optional service branches.\nConditions remain deferred."));
-        Assert.DoesNotContain(properties.DataFields, field =>
+        Assert.DoesNotContain(properties.Fields.Where(field => !field.Id.StartsWith("visual:", StringComparison.Ordinal)), field =>
             StringComparer.Ordinal.Equals(
-                field.Definition.SemanticPropertyKey,
-                BpmnSemanticProperties.ElementNumber));
+                field.Id,
+                "element-number"));
         Assert.Equal(
             "Choose optional services",
             string.Join(' ', GatewayTextLines(
@@ -250,7 +248,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
         var outgoingVisualId = new VisualStateId("test:bpmn:m34:visual:flow:split-to-c");
         var incomingId = new SemanticElementId("test:bpmn:m34:flow:c-to-join");
         var incomingVisualId = new VisualStateId("test:bpmn:m34:visual:flow:c-to-join");
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var historyBefore = harness.State.HistoryStatus.EntryCount;
         var lowerExistingTaskBounds = Geometry(
             harness.State,
@@ -382,7 +380,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     [Fact]
     public async Task GenericMoveAndResizePinGatewayAndRerouteExplicitEndpoints()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var semanticId = BpmnDemoPipeline.InclusiveSplitGatewayId;
         var visualId = BpmnDemoPipeline.InclusiveSplitGatewayVisualId;
         var before = harness.State;
@@ -438,14 +436,14 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
             InclusiveMarker(harness.Scene, semanticId).Geometry.Kind);
         Assert.All(SplitFlowIds, flowId => AssertRouteUsesExplicitAnchors(harness, flowId));
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal(movedBounds, Geometry(harness.State, semanticId).Bounds);
         AssertRoutesEqual(movedRoutes, CaptureRoutes(harness.State, SplitFlowIds));
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal(beforeBounds, Geometry(harness.State, semanticId).Bounds);
         AssertRoutesEqual(beforeRoutes, CaptureRoutes(harness.State, SplitFlowIds));
-        await harness.Host.RedoAsync();
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
+        await harness.RedoAsync();
         Assert.Equal(resizedBounds, Geometry(harness.State, semanticId).Bounds);
         AssertRoutesEqual(resizedRoutes, CaptureRoutes(harness.State, SplitFlowIds));
     }
@@ -453,7 +451,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     [Fact]
     public async Task ManualLabelMoveResizeNameEditResetAndOwnerMoveRemainRelative()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         var semanticId = BpmnDemoPipeline.InclusiveSplitGatewayId;
         var visualId = BpmnDemoPipeline.InclusiveSplitGatewayVisualId;
@@ -501,16 +499,13 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
         Assert.Equal(nodeBefore, NodeBody(harness.Scene, visualId).Bounds);
         AssertRoutesEqual(routesBefore, CaptureRoutes(harness.State, SplitFlowIds));
 
-        await harness.Pointer.ContextMenuDocumentPointAsync(
-            harness.Scene,
-            Center(LabelInteractionBody(harness.Scene, semanticId).Bounds));
-        var context = Assert.IsType<DocumentCanvasContextMenuState>(
-            harness.Host.CaptureState().ContextMenu);
-        var resetAction = Assert.IsType<Canvas2DNodeLabelContextAction>(
-            context.NodeLabelAction);
+        var context = await interaction.PointerContextMenuAsync(harness.Scene.ViewportTransform.TransformPoint(Center(LabelInteractionBody(harness.Scene, semanticId).Bounds)));
+        var resetAction = Assert.IsType<Canvas2DNodeLabelContextAction>(context.NodeLabelContextAction);
         Assert.Equal(visualId, resetAction.TargetVisualStateId);
-        var reset = Assert.IsType<Inceptus.DiagramEngine.Contracts.History.HistoryOperationResult>(
-            await harness.Host.ExecuteNodeLabelContextActionAsync());
+        Assert.True(resetAction.IsCurrent(harness.Scene, Visual(harness, visualId)));
+        var command = Canvas2DContextActionPlanner.ResetNodeLabel(harness.Composition.Document.CaptureSnapshot(), harness.Scene, resetAction);
+        Assert.NotNull(command);
+        var reset = await harness.Session.ExecuteAsync(command);
         await harness.Session.WaitForIdleAsync();
         Assert.True(reset.IsCommitted);
         Assert.False(NodeLabelVisualOverride.TryRead(
@@ -518,12 +513,12 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
             out _));
         AssertAutomaticOutsideBelow(harness.Scene, semanticId, visualId);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal(manualOverride, ReadOverride(harness, visualId));
         var restoredManualLabel = LabelInteractionBody(harness.Scene, semanticId).Bounds;
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         AssertAutomaticOutsideBelow(harness.Scene, semanticId, visualId);
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal(restoredManualLabel,
             LabelInteractionBody(harness.Scene, semanticId).Bounds);
 
@@ -551,13 +546,13 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     [Fact]
     public async Task InclusiveManualBendsPreserveEndpointsAndArrowThroughChronologicalHistory()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var flowId = BpmnDemoPipeline.TwelfthSequenceFlowId;
         var visualId = BpmnDemoPipeline.TwelfthSequenceFlowVisualId;
         var automatic = Route(harness.State, flowId);
         var visualBefore = Visual(harness, visualId);
         var historyBefore = harness.State.HistoryStatus;
-        await BpmnModelerTestComposition.SetRoutingTypeAsync(harness.Session, visualId, ConnectorRoutingType.Manual);
+        await NativeBpmnTestPipeline.SetRoutingTypeAsync(harness.Session, visualId, ConnectorRoutingType.Manual);
         var firstBend = Midpoint(automatic.SourceAnchor, automatic.DestinationAnchor) +
             new VectorD(0d, -63d);
         var movedBend = firstBend + new VectorD(41d, 27d);
@@ -588,32 +583,32 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
         Assert.Equal(visualBefore.SourceAnchorId, Visual(harness, visualId).SourceAnchorId);
         Assert.Equal(visualBefore.TargetAnchorId, Visual(harness, visualId).TargetAnchorId);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         AssertBranchRoute(harness, flowId, visualId, [movedBend]);
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         AssertBranchRoute(harness, flowId, visualId, [firstBend]);
-        await harness.Host.UndoAsync();
-        Assert.Equal(ConnectorRoutingType.Manual, BpmnModelerTestComposition.SavedRoute(
+        await harness.UndoAsync();
+        Assert.Equal(ConnectorRoutingType.Manual, NativeBpmnTestPipeline.SavedRoute(
             harness.Composition.Document.CaptureSnapshot(), visualId).RoutingType);
-        await harness.Host.UndoAsync();
-        Assert.Equal(ConnectorRoutingType.Automatic, BpmnModelerTestComposition.SavedRoute(
+        await harness.UndoAsync();
+        Assert.Equal(ConnectorRoutingType.Automatic, NativeBpmnTestPipeline.SavedRoute(
             harness.Composition.Document.CaptureSnapshot(), visualId).RoutingType);
         Assert.Empty(Visual(harness, visualId).Route);
 
-        await harness.Host.RedoAsync();
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
+        await harness.RedoAsync();
         AssertBranchRoute(harness, flowId, visualId, [firstBend]);
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         AssertBranchRoute(harness, flowId, visualId, [movedBend]);
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         AssertBranchRoute(harness, flowId, visualId, []);
-        Assert.Equal(2, BpmnModelerTestComposition.SavedRoute(harness.Composition.Document.CaptureSnapshot(), visualId).Path.Length);
+        Assert.Equal(2, NativeBpmnTestPipeline.SavedRoute(harness.Composition.Document.CaptureSnapshot(), visualId).Path.Length);
     }
 
     [Fact]
-    public async Task ToolboxSelectionAndBlankCanvasClickRemainNonCreating()
+    public async Task NativeBlankCanvasClickPreservesInclusiveGatewayCatalogAndDocument()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var catalog = new ToolboxCatalog(BpmnPluginRegistration.M34.ToolboxContributions);
         Assert.Equal(
             [
@@ -629,18 +624,14 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
             item.ElementTypeId == BpmnSemanticTypes.SequenceFlow);
         var item = Assert.Single(catalog.Items, candidate =>
             candidate.ElementTypeId == BpmnSemanticTypes.InclusiveGateway);
-        var selection = new ToolboxSelectionState();
         var beforeDocument = harness.Composition.Document.CaptureSnapshot();
         var beforeState = harness.State;
 
-        Assert.True(selection.Select(item.ItemId));
-        Assert.Equal(item.ItemId, selection.SelectedItemId);
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         var click = await interaction.PointerActivatedAsync(new PointD(-1000d, -1000d));
         await harness.Session.WaitForIdleAsync();
 
         Assert.Equal(Canvas2DInteractionStatus.Unchanged, click.Status);
-        Assert.Equal(item.ItemId, selection.SelectedItemId);
         Assert.Equal(beforeDocument, harness.Composition.Document.CaptureSnapshot());
         Assert.Equal(beforeState.DocumentRevision, harness.State.DocumentRevision);
         Assert.Equal(beforeState.HistoryStatus, harness.State.HistoryStatus);
@@ -649,7 +640,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     }
 
     private static void AssertInclusiveGatewayScene(
-        HostHarness harness,
+        NativeSessionFixture harness,
         ProjectedNode node,
         VisualStateId visualStateId,
         string expectedLabel)
@@ -724,68 +715,44 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     }
 
     private static async Task EditPropertyRoundTripAsync(
-        HostHarness harness,
+        NativeSessionFixture harness,
         string fieldId,
         string propertyKey,
         string originalValue,
         string updatedValue)
     {
-        var authoritative = await harness.OpenNodePropertiesAsync(
-            BpmnDemoPipeline.InclusiveSplitGatewayVisualId);
-        var draft = new DocumentCanvasPropertiesDraft(authoritative);
-        Assert.True(draft.TryGetDataField(new ElementPropertyFieldId(fieldId), out var field));
-        Assert.IsType<DocumentCanvasDataPropertyDraft>(field).EditorValue = updatedValue;
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: true,
-            BpmnDemoPipeline.InclusiveSplitGatewayVisualId,
-            isDirty: true));
         var before = harness.State;
-
-        var result = await harness.Host.ApplyPropertiesAsync(draft);
-        Assert.Equal(DocumentCanvasPropertiesApplyStatus.Committed, result.Status);
+        await harness.ApplyAsync(BpmnDemoPipeline.InclusiveSplitGatewayVisualId, fieldId, PropertyValue.FromText(updatedValue));
         Assert.Equal(updatedValue, GatewayProperty(harness, propertyKey).TextValue);
         Assert.Equal(before.DocumentRevision.Increment(), harness.State.DocumentRevision);
         Assert.Equal(before.HistoryStatus.EntryCount + 1,
             harness.State.HistoryStatus.EntryCount);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal(originalValue, GatewayProperty(harness, propertyKey).TextValue);
         AssertCurrentField(harness, fieldId, originalValue);
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.Equal(updatedValue, GatewayProperty(harness, propertyKey).TextValue);
         AssertCurrentField(harness, fieldId, updatedValue);
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: false,
-            targetVisualStateId: null,
-            isDirty: false));
     }
 
-    private static void AssertField(
-        DocumentCanvasDataPropertySnapshot field,
-        string fieldId,
-        string propertyKey,
-        string expectedValue)
+    private static void AssertField(PropertyField field, string fieldId, string propertyKey, string value)
     {
-        Assert.Equal(fieldId, field.FieldId.Value);
-        Assert.Equal(propertyKey, field.Definition.SemanticPropertyKey);
-        Assert.True(field.CanEdit);
-        Assert.Equal(expectedValue, field.EditorValue);
-        Assert.Equal(PropertyValueKind.Text, Assert.IsType<PropertyValue>(field.Value).Kind);
+        Assert.Equal(fieldId, field.Id);
+        var schema = Inceptus.DiagramEngine.Bpmn.BpmnPluginRegistration.M34.PropertiesSchemas.Single(s => s.SemanticTypeId == BpmnSemanticTypes.InclusiveGateway);
+        Assert.Equal(propertyKey, schema.Fields.Single(f => f.FieldId.Value == field.Id).SemanticPropertyKey);
+        Assert.False(field.ReadOnly);
+        Assert.Equal(value, field.Value!.TextValue);
+        Assert.Equal(PropertyValueKind.Text, field.Kind);
     }
 
-    private static void AssertCurrentField(
-        HostHarness harness,
-        string fieldId,
-        string expectedValue)
+    private static void AssertCurrentField(NativeSessionFixture harness, string fieldId, string value)
     {
-        Assert.True(harness.Host.TryCaptureCurrentPropertiesForm(out var properties));
-        var snapshot = Assert.IsType<DocumentCanvasPropertySnapshot>(properties);
-        Assert.True(snapshot.TryGetDataField(new ElementPropertyFieldId(fieldId), out var field));
-        Assert.Equal(expectedValue,
-            Assert.IsType<DocumentCanvasDataPropertySnapshot>(field).EditorValue);
+        var properties = harness.Inspect(BpmnDemoPipeline.InclusiveSplitGatewayVisualId);
+        Assert.Equal(value, properties.Fields.Single(f => f.Id == fieldId).Value!.TextValue);
     }
 
-    private static PropertyValue GatewayProperty(HostHarness harness, string propertyKey)
+    private static PropertyValue GatewayProperty(NativeSessionFixture harness, string propertyKey)
     {
         Assert.True(harness.Composition.Document.SemanticModel.TryGetElement(
             BpmnDemoPipeline.InclusiveSplitGatewayId,
@@ -793,7 +760,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
         return gateway!.Properties[propertyKey];
     }
 
-    private static async Task ExecuteAsync(HostHarness harness, ICommand command)
+    private static async Task ExecuteAsync(NativeSessionFixture harness, ICommand command)
     {
         var result = await harness.Session.ExecuteAsync(command);
         Assert.True(result.IsCommitted,
@@ -803,7 +770,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     }
 
     private static async Task SetRouteAsync(
-        HostHarness harness,
+        NativeSessionFixture harness,
         VisualStateId visualStateId,
         IEnumerable<PointD> path)
     {
@@ -817,7 +784,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     }
 
     private static void AssertBranchRoute(
-        HostHarness harness,
+        NativeSessionFixture harness,
         SemanticElementId flowId,
         VisualStateId visualStateId,
         IEnumerable<PointD> expectedBends)
@@ -825,7 +792,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
         var route = Route(harness.State, flowId);
         var expectedWaypoints = expectedBends.ToArray();
         Assert.Empty(Visual(harness, visualStateId).Route);
-        var persistent = BpmnModelerTestComposition.SavedRoute(harness.Composition.Document.CaptureSnapshot(), visualStateId);
+        var persistent = NativeBpmnTestPipeline.SavedRoute(harness.Composition.Document.CaptureSnapshot(), visualStateId);
         Assert.Equal(ConnectorRoutingType.Manual, persistent.RoutingType);
         Assert.Equal(
             expectedWaypoints.AsEnumerable(),
@@ -868,7 +835,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     }
 
     private static async Task MoveLabelAsync(
-        HostHarness harness,
+        NativeSessionFixture harness,
         Canvas2DInteractionController interaction,
         SemanticElementId semanticId,
         VectorD delta,
@@ -897,7 +864,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     }
 
     private static async Task ResizeLabelAsync(
-        HostHarness harness,
+        NativeSessionFixture harness,
         Canvas2DInteractionController interaction,
         VisualStateId visualStateId,
         VectorD delta,
@@ -994,7 +961,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
     }
 
     private static void AssertRouteUsesExplicitAnchors(
-        HostHarness harness,
+        NativeSessionFixture harness,
         SemanticElementId flowId)
     {
         var document = harness.Composition.Document.CaptureSnapshot();
@@ -1079,13 +1046,13 @@ public sealed class PhaseM34BpmnInclusiveGatewayIntegrationTests
             .ToArray();
 
     private static VisualStateSnapshot Visual(
-        HostHarness harness,
+        NativeSessionFixture harness,
         VisualStateId visualStateId) =>
         Assert.Single(harness.Composition.Document.VisualModel.VisualStates, visual =>
             visual.Id == visualStateId);
 
     private static NodeLabelVisualOverride ReadOverride(
-        HostHarness harness,
+        NativeSessionFixture harness,
         VisualStateId visualStateId)
     {
         Assert.True(NodeLabelVisualOverride.TryRead(

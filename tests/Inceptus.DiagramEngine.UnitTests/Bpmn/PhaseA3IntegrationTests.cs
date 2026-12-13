@@ -22,7 +22,7 @@ public sealed class PhaseA3IntegrationTests
     [Fact]
     public async Task NativeRoundTripRetainsCompleteCanonicalSampleAndExactCodecBytes()
     {
-        var source = (await BpmnDemoStartupDocumentProvider.Instance.GetInitialDocumentAsync()).CaptureSnapshot();
+        var source = (await BpmnDemoStartupDocumentProvider.GetInitialDocumentAsync()).CaptureSnapshot();
         var bytes = BpmnDocumentSerializer.Serialize(source);
         using var json = JsonDocument.Parse(bytes.AsMemory());
         Assert.Equal("Inceptus.Document", json.RootElement.GetProperty("format").GetString());
@@ -130,7 +130,7 @@ public sealed class PhaseA3IntegrationTests
     {
         var references = typeof(BpmnDocumentSerializer).Assembly.GetReferencedAssemblies().Select(name => name.Name);
         Assert.DoesNotContain("Inceptus.DiagramEngine.Bpmn.Blazor", references);
-        Assert.DoesNotContain("Inceptus.DiagramEngine.Blazor", references);
+        Assert.DoesNotContain("Inceptus.DiagramEngine.Demo", references);
         Assert.DoesNotContain("Microsoft.AspNetCore.Components", references);
         Assert.DoesNotContain("Microsoft.JSInterop", references);
     }

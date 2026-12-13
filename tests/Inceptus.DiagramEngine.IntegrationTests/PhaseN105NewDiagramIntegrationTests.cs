@@ -1,6 +1,6 @@
 using System.Reflection;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
+using Inceptus.DiagramEngine.Contracts.Hosting;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Profiles;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -17,6 +17,7 @@ using Inceptus.DiagramEngine.Contracts.Visuals;
 using Inceptus.DiagramEngine.Organizational.Commands;
 using Inceptus.DiagramEngine.Organizational.Semantics;
 using Inceptus.DiagramEngine.Runtime.Documents;
+using ViewportSnapshot = Inceptus.DiagramEngine.Contracts.EditorState.ViewportSnapshot;
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -25,18 +26,9 @@ public sealed class PhaseN105NewDiagramIntegrationTests
     [Fact]
     public async Task ComplexEditorResetThenFirstEditAndUndoStayInsideTheFreshDocument()
     {
-        var initialExecution = new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution();
-        var replacementExecution =
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution();
-        var renderer = CreateRenderer(initialExecution);
-        await using var host = new DocumentCanvasHost(
-            BpmnModelerTestComposition.DemoFactory,
-            renderer,
-            new FixedSurfaceObserverFactory(
-                new Canvas2DSurfaceSize(1400d, 900d, 1d)),
-            replacementRendererFactory: () => CreateRenderer(replacementExecution));
-        await host.InitializeAsync("active-canvas", "standby-canvas", "container");
-        var oldSession = Session(host);
+        await using var native = await NativeSessionFixture.CreateAsync();
+        await using var fixture = await PublicSessionIntegrationFixture.CreateAsync(native.Composition.Document.CaptureSnapshot());
+        var oldSession = fixture.Owner;
         var oldDocument = Document(oldSession);
 
         await CommitAsync(oldSession, new SetModelProfileAvailabilityCommand(
@@ -57,9 +49,9 @@ public sealed class PhaseN105NewDiagramIntegrationTests
             oldDocument.SemanticModel.RootScopeId,
             OrganizationalPoolCreationMode.Empty,
             "Fulfilment"));
-        await BpmnModelerTestComposition.SetRoutingTypeAsync(oldSession,
+        await NativeBpmnTestPipeline.SetRoutingTypeAsync(oldSession,
             BpmnDemoPipeline.FirstSequenceFlowVisualId, ConnectorRoutingType.Manual);
-        var route = BpmnModelerTestComposition.SavedRoute(oldDocument.CaptureSnapshot(),
+        var route = NativeBpmnTestPipeline.SavedRoute(oldDocument.CaptureSnapshot(),
             BpmnDemoPipeline.FirstSequenceFlowVisualId).Path;
         await CommitAsync(oldSession, new UpdateConnectionRouteCommand(
             oldDocument.DocumentId,
@@ -97,10 +89,13 @@ public sealed class PhaseN105NewDiagramIntegrationTests
         Assert.NotEqual(oldDocument.SemanticModel.RootScopeId, oldState.ActiveScopeId);
         Assert.True(oldState.HistoryStatus.EntryCount >= 5);
 
-        var reset = await host.NewDiagramAsync();
+        var oldAttachment = fixture.Guard.AttachmentId;
+        var reset = await fixture.Session.Documents.CreateAsync(new("bpmn:empty", ActionArguments.Empty, new()),
+            new DocumentInstallationExpectation.Active(fixture.Guard));
+        await fixture.IdleAsync();
 
-        Assert.True(reset.Succeeded, Format(reset.Diagnostics));
-        var newSession = Session(host);
+        Assert.True(reset.Status == OperationStatus.Succeeded, string.Join("; ", reset.Diagnostics));
+        var newSession = fixture.Owner;
         var newDocument = Document(newSession);
         var fresh = newSession.CaptureState();
         Assert.NotEqual(oldIdentity, newDocument.DocumentId);
@@ -120,8 +115,8 @@ public sealed class PhaseN105NewDiagramIntegrationTests
         Assert.Equal(1d, fresh.EditorState.Viewport.Zoom);
         Assert.Equal(default, fresh.EditorState.Viewport.Pan);
         Assert.Equal(EditingSessionStatus.Ready, fresh.Status);
-        Assert.True(oldSession.CaptureState().IsClosed);
-        Assert.Equal("standby-canvas", host.CaptureState().ActiveCanvasElementId);
+        Assert.Same(oldSession, newSession);
+        Assert.NotEqual(oldAttachment, fixture.Guard.AttachmentId);
 
         await CommitAsync(newSession, new CreateBpmnTaskCommand(
             newDocument.DocumentId,
@@ -146,21 +141,6 @@ public sealed class PhaseN105NewDiagramIntegrationTests
         Assert.NotEqual(oldIdentity, newSession.CaptureState().DocumentId);
     }
 
-    private static Canvas2DRenderer CreateRenderer(
-        PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution execution) =>
-        new(
-            execution,
-            new Canvas2DRendererConfiguration(
-                fontResources:
-                [
-                    new Canvas2DFontResource(
-                        "org.dejavu.DejaVuSans",
-                        "2.37",
-                        "DejaVu Sans",
-                        "fonts/DejaVuSans-2.37.ttf"),
-                ],
-                defaultFontFamily: "DejaVu Sans"));
-
     private static async ValueTask CommitAsync(EditingSession session, ICommand command)
     {
         var result = await session.ExecuteAsync(command);
@@ -168,11 +148,6 @@ public sealed class PhaseN105NewDiagramIntegrationTests
         await session.WaitForIdleAsync();
         Assert.Equal(EditingSessionStatus.Ready, session.CaptureState().Status);
     }
-
-    private static EditingSession Session(DocumentCanvasHost host) =>
-        Assert.IsType<EditingSession>(typeof(DocumentCanvasHost)
-            .GetField("_session", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .GetValue(host));
 
     private static Document Document(EditingSession session) =>
         Assert.IsType<Document>(typeof(EditingSession)
@@ -184,29 +159,4 @@ public sealed class PhaseN105NewDiagramIntegrationTests
         string.Join(Environment.NewLine, diagnostics.Select(static diagnostic =>
             $"{diagnostic.Code}: {diagnostic.Message}"));
 
-    private sealed class FixedSurfaceObserverFactory(Canvas2DSurfaceSize initial) :
-        ICanvasPresentationSurfaceObserverFactory
-    {
-        public ValueTask<ICanvasPresentationSurfaceObserver> CreateAsync(
-            string containerElementId,
-            Func<Canvas2DSurfaceSize, Task> onSurfaceChanged,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return ValueTask.FromResult<ICanvasPresentationSurfaceObserver>(
-                new FixedSurfaceObserver(initial));
-        }
-    }
-
-    private sealed class FixedSurfaceObserver(Canvas2DSurfaceSize initial) :
-        ICanvasPresentationSurfaceObserver
-    {
-        public ValueTask<Canvas2DSurfaceSize> StartAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return ValueTask.FromResult(initial);
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
 }

@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -24,7 +23,6 @@ using Inceptus.DiagramEngine.Contracts.Text;
 using Inceptus.DiagramEngine.Contracts.Toolbox;
 using Inceptus.DiagramEngine.Contracts.Visuals;
 using Inceptus.DiagramEngine.Runtime.Commands;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -56,8 +54,6 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
             ? MaximumTaskElementNumber(beforeDocument) + 1L
             : 0L;
 
-        Assert.True(harness.Selection.Select(item.ItemId));
-        Assert.Equal(item.ItemId, harness.Controller.ActiveItemId);
         Assert.Equal(beforeDocument, harness.Composition.Document.CaptureSnapshot());
         Assert.Same(beforeState.CurrentScene, harness.Session.CaptureState().CurrentScene);
         Assert.Equal(beforeRenders, harness.Execution.RenderCount);
@@ -67,17 +63,13 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
 
         var cssPoint = Assert.IsType<Canvas2DScene>(beforeState.CurrentScene)
             .ViewportTransform.TransformPoint(PlacementCenter);
-        var placement = await harness.Controller.TryPlaceAtCssPointAsync(
-            harness.Session,
+        var placement = await harness.PlaceAsync(item.ItemId,
             cssPoint);
         await harness.WaitForIdleAsync();
 
-        Assert.True(placement.Handled);
         Assert.True(placement.IsCommitted);
         Assert.Equal(identity.VisualStateId, placement.CreatedVisualStateId);
         Assert.Empty(placement.Diagnostics);
-        Assert.False(harness.Controller.IsPlacementActive);
-        Assert.Null(harness.Selection.SelectedItemId);
 
         var afterDocument = harness.Composition.Document.CaptureSnapshot();
         var afterState = harness.Session.CaptureState();
@@ -113,15 +105,13 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
             afterState.HistoryStatus.EntryCount);
         Assert.True(afterState.HistoryStatus.CanUndo);
         Assert.False(afterState.HistoryStatus.CanRedo);
-        Assert.Equal(identity.VisualStateId,
-            Assert.Single(afterState.EditorState.Selection));
         Assert.Equal(beforeEvents + 1, harness.Events.Events.Count);
         Assert.Equal(afterDocument.Revision,
             harness.Events.Events.Last().CommittedRevision);
         Assert.Equal(beforeFullRuns, harness.Pipeline.FullRunCount);
         Assert.Equal(beforePreservingRuns + 1, harness.Pipeline.NodeLayoutPreservingRunCount);
-        Assert.Equal(beforeSceneRuns + 1, harness.Pipeline.SceneOnlyRunCount);
-        Assert.Equal(beforeRenders + 2, harness.Execution.RenderCount);
+        Assert.Equal(beforeSceneRuns, harness.Pipeline.SceneOnlyRunCount);
+        Assert.Equal(beforeRenders + 1, harness.Execution.RenderCount);
         Assert.NotSame(beforeState.ProjectedGraph, afterState.ProjectedGraph);
         Assert.NotSame(beforeState.LayoutResult, afterState.LayoutResult);
         Assert.NotSame(beforeState.RoutingResult, afterState.RoutingResult);
@@ -192,10 +182,8 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
         var state = harness.Session.CaptureState();
         var scene = Assert.IsType<Canvas2DScene>(state.CurrentScene);
         var cssPoint = scene.ViewportTransform.TransformPoint(PlacementCenter);
-        Assert.True(harness.Selection.Select(harness.Item(BpmnSemanticTypes.Task).ItemId));
 
-        var placement = await harness.Controller.TryPlaceAtCssPointAsync(
-            harness.Session,
+        var placement = await harness.PlaceAsync(harness.Item(BpmnSemanticTypes.Task).ItemId,
             cssPoint);
         await harness.WaitForIdleAsync();
 
@@ -229,18 +217,14 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
             identities: new SequenceIdentityProvider(identity));
         var before = harness.Composition.Document.CaptureSnapshot();
         var beforeHistory = harness.Session.CaptureState().HistoryStatus;
-        Assert.True(harness.Selection.Select(
-            harness.Item(BpmnSemanticTypes.StartEvent).ItemId));
         var scene = Assert.IsType<Canvas2DScene>(
             harness.Session.CaptureState().CurrentScene);
         var center = new PointD(centerX, centerY);
 
-        var placement = await harness.Controller.TryPlaceAtCssPointAsync(
-            harness.Session,
+        var placement = await harness.PlaceAsync(harness.Item(BpmnSemanticTypes.StartEvent).ItemId,
             scene.ViewportTransform.TransformPoint(center));
         await harness.WaitForIdleAsync();
 
-        Assert.True(placement.Handled);
         Assert.Equal(expectedCommit, placement.IsCommitted);
         if (!expectedCommit)
         {
@@ -263,7 +247,7 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
     }
 
     [Fact]
-    public async Task OneShotPlacementUndoRedoAndExplicitSecondTaskPreserveExactIdentitiesAndBounds()
+    public async Task ExplicitNativePlacementsAndUndoRedoPreserveExactIdentitiesAndBounds()
     {
         var firstIdentity = Identity("history:first-task");
         var secondIdentity = Identity("history:second-task");
@@ -275,7 +259,6 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
         var firstCenter = new PointD(500d, 300d);
         var secondCenter = new PointD(760d, 700d);
 
-        Assert.True(harness.Selection.Select(taskItem.ItemId));
         var first = await PlaceAsync(harness, firstCenter);
         Assert.True(first.IsCommitted);
         var committedFirst = harness.Composition.Document.CaptureSnapshot();
@@ -284,18 +267,6 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
         var firstVisual = Assert.Single(committedFirst.VisualModel.VisualStates, visual =>
             visual.Id == firstIdentity.VisualStateId);
         var afterFirstState = harness.Session.CaptureState();
-        var renderAfterFirst = harness.Execution.RenderCount;
-        var fullRunsAfterFirst = harness.Pipeline.FullRunCount;
-        var sceneRunsAfterFirst = harness.Pipeline.SceneOnlyRunCount;
-
-        var secondClickWithoutReselect = await PlaceAsync(harness, secondCenter);
-        Assert.False(secondClickWithoutReselect.Handled);
-        Assert.False(secondClickWithoutReselect.IsCommitted);
-        Assert.Equal(committedFirst, harness.Composition.Document.CaptureSnapshot());
-        Assert.Equal(renderAfterFirst, harness.Execution.RenderCount);
-        Assert.Equal(fullRunsAfterFirst, harness.Pipeline.FullRunCount);
-        Assert.Equal(sceneRunsAfterFirst, harness.Pipeline.SceneOnlyRunCount);
-
         var undo = await harness.Session.UndoAsync();
         await harness.WaitForIdleAsync();
         Assert.True(undo.IsCommitted);
@@ -303,7 +274,6 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
         Assert.False(undone.SemanticModel.TryGetElement(firstIdentity.SemanticElementId, out _));
         Assert.False(undone.VisualModel.TryGetVisualState(firstIdentity.VisualStateId, out _));
         Assert.Empty(harness.Session.CaptureState().EditorState.Selection);
-        Assert.False(harness.Controller.IsPlacementActive);
 
         var redo = await harness.Session.RedoAsync();
         await harness.WaitForIdleAsync();
@@ -314,9 +284,7 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
         Assert.Equal(firstVisual, Assert.Single(redone.VisualModel.VisualStates, visual =>
             visual.Id == firstIdentity.VisualStateId));
         Assert.Empty(harness.Session.CaptureState().EditorState.Selection);
-        Assert.False(harness.Controller.IsPlacementActive);
 
-        Assert.True(harness.Selection.Select(taskItem.ItemId));
         var second = await PlaceAsync(harness, secondCenter);
         Assert.True(second.IsCommitted);
         var twicePlaced = harness.Composition.Document.CaptureSnapshot();
@@ -340,7 +308,7 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
     }
 
     [Fact]
-    public async Task InvalidFactoriesRejectedCommandAndStalePlanRetainToolWithoutPersistentWork()
+    public async Task InvalidFactoriesRejectedCommandAndStalePlanPerformNoPersistentWork()
     {
         await using var harness = await PlacementHarness.CreateAsync();
         var taskItem = harness.Item(BpmnSemanticTypes.Task);
@@ -355,86 +323,26 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
         var baselineFullRuns = harness.Pipeline.FullRunCount;
         var baselineSceneRuns = harness.Pipeline.SceneOnlyRunCount;
 
-        var failureSelection = new ToolboxSelectionState();
-        Assert.True(failureSelection.Select(taskItem.ItemId));
-        var failureController = new ToolboxPlacementController(
-            Catalog(taskItem.ItemId, new FailingFactory()),
-            failureSelection,
-            new SequenceIdentityProvider(Identity("failure:unused")));
-        var cssPoint = Assert.IsType<Canvas2DScene>(baselineState.CurrentScene)
-            .ViewportTransform.TransformPoint(PlacementCenter);
-
-        var failed = await failureController.TryPlaceAtCssPointAsync(
-            harness.Session,
-            cssPoint);
-
-        Assert.True(failed.Handled);
-        Assert.False(failed.IsCommitted);
-        Assert.Equal("TEST_TOOLBOX_FACTORY_REJECTED", Assert.Single(failed.Diagnostics).Code);
-        Assert.Equal(taskItem.ItemId, failureController.ActiveItemId);
-        Assert.Equal(taskItem.ItemId, failureSelection.SelectedItemId);
-        Assert.Equal(baseline, harness.Composition.Document.CaptureSnapshot());
-        Assert.Same(baselineState.EditorState, harness.Session.CaptureState().EditorState);
-        Assert.Equal(previousSelection,
-            Assert.Single(harness.Session.CaptureState().EditorState.Selection));
-
-        var nullSelection = new ToolboxSelectionState();
-        Assert.True(nullSelection.Select(taskItem.ItemId));
-        var nullController = new ToolboxPlacementController(
-            Catalog(taskItem.ItemId, new NullResultFactory()),
-            nullSelection,
-            new SequenceIdentityProvider(Identity("failure:null-unused")));
-        var invalid = await nullController.TryPlaceAtCssPointAsync(
-            harness.Session,
-            cssPoint);
-
-        Assert.True(invalid.Handled);
-        Assert.False(invalid.IsCommitted);
-        Assert.Contains(invalid.Diagnostics, diagnostic =>
-            diagnostic.Code == "TOOLBOX_PLACEMENT_FACTORY_FAILED");
-        Assert.Equal(taskItem.ItemId, nullController.ActiveItemId);
-        Assert.Equal(taskItem.ItemId, nullSelection.SelectedItemId);
-        Assert.Equal(baseline, harness.Composition.Document.CaptureSnapshot());
-        Assert.Same(baselineState.EditorState, harness.Session.CaptureState().EditorState);
-
-        var rejectedIdentity = Identity("failure:command-rejected");
-        var rejectedSelection = new ToolboxSelectionState();
-        Assert.True(rejectedSelection.Select(taskItem.ItemId));
-        var rejectedController = new ToolboxPlacementController(
-            Catalog(taskItem.ItemId, new UnsupportedCommandFactory(rejectedIdentity)),
-            rejectedSelection,
-            new SequenceIdentityProvider(rejectedIdentity));
-        var rejected = await rejectedController.TryPlaceAtCssPointAsync(
-            harness.Session,
-            cssPoint);
-
-        Assert.True(rejected.Handled);
-        Assert.False(rejected.IsCommitted);
-        Assert.NotEmpty(rejected.Diagnostics);
-        Assert.Equal(taskItem.ItemId, rejectedController.ActiveItemId);
-        Assert.Equal(taskItem.ItemId, rejectedSelection.SelectedItemId);
-        Assert.Equal(baseline, harness.Composition.Document.CaptureSnapshot());
-        Assert.Same(baselineState.EditorState, harness.Session.CaptureState().EditorState);
-
-        var staleIdentity = Identity("failure:stale");
-        var staleSelection = new ToolboxSelectionState();
-        Assert.True(staleSelection.Select(taskItem.ItemId));
-        var staleController = new ToolboxPlacementController(
-            Catalog(taskItem.ItemId, new StalePlanFactory(staleIdentity)),
-            staleSelection,
-            new SequenceIdentityProvider(staleIdentity));
-        var stale = await staleController.TryPlaceAtCssPointAsync(
-            harness.Session,
-            cssPoint);
-
-        Assert.True(stale.Handled);
-        Assert.False(stale.IsCommitted);
-        Assert.Contains(stale.Diagnostics, diagnostic =>
-            diagnostic.Code == "TOOLBOX_PLACEMENT_STALE");
-        Assert.Equal(taskItem.ItemId, staleController.ActiveItemId);
-        Assert.Equal(taskItem.ItemId, staleSelection.SelectedItemId);
-        Assert.Equal(baseline, harness.Composition.Document.CaptureSnapshot());
-        Assert.Same(baselineState.EditorState, harness.Session.CaptureState().EditorState);
+        var cssPoint = baselineState.CurrentScene!.ViewportTransform.TransformPoint(PlacementCenter);
+        foreach (var factory in new IToolboxPlacementCommandFactory[]
+        {
+            new FailingFactory(), new NullResultFactory(),
+            new UnsupportedCommandFactory(Identity("failure:rejected")),
+            new StalePlanFactory(Identity("failure:stale")),
+        })
+        {
+            var result = await harness.PlaceAsync(taskItem.ItemId, cssPoint,
+                new SequenceIdentityProvider(Identity("failure:unused")), Catalog(taskItem.ItemId, factory));
+            Assert.False(result.IsCommitted);
+            Assert.Null(result.CreatedVisualStateId);
+            Assert.NotEmpty(result.Diagnostics);
+            if (factory is FailingFactory) Assert.Equal("TEST_TOOLBOX_FACTORY_REJECTED", Assert.Single(result.Diagnostics).Code);
+            if (factory is NullResultFactory) Assert.Contains(result.Diagnostics, d => d.Code == "TOOLBOX_PLACEMENT_FACTORY_FAILED");
+            Assert.Same(baseline, harness.Composition.Document.CaptureSnapshot());
+            Assert.Same(baselineState.EditorState, harness.Session.CaptureState().EditorState);
+            Assert.Equal(previousSelection, Assert.Single(harness.Session.CaptureState().EditorState.Selection));
+            Assert.Equal(baselineState.HistoryStatus, harness.Session.CaptureState().HistoryStatus);
+        }
         Assert.Equal(baselineRenders, harness.Execution.RenderCount);
         Assert.Equal(baselineFullRuns, harness.Pipeline.FullRunCount);
         Assert.Equal(baselineSceneRuns, harness.Pipeline.SceneOnlyRunCount);
@@ -462,213 +370,18 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
         var fullRunsBefore = harness.Pipeline.FullRunCount;
         var sceneRunsBefore = harness.Pipeline.SceneOnlyRunCount;
         var item = harness.Item(BpmnSemanticTypes.StartEvent);
-        Assert.True(harness.Selection.Select(item.ItemId));
 
-        var placement = await harness.Controller.TryPlaceAtCssPointAsync(
-            harness.Session,
+        var placement = await harness.PlaceAsync(item.ItemId,
             new PointD(500d, 300d));
 
-        Assert.True(placement.Handled);
         Assert.False(placement.IsCommitted);
         Assert.Contains(placement.Diagnostics, diagnostic =>
             diagnostic.Code == "TOOLBOX_PLACEMENT_UNAVAILABLE");
-        Assert.Equal(item.ItemId, harness.Controller.ActiveItemId);
-        Assert.Equal(item.ItemId, harness.Selection.SelectedItemId);
         Assert.Equal(beforePlacement, harness.Composition.Document.CaptureSnapshot());
         Assert.Equal(historyBefore, harness.Session.CaptureState().HistoryStatus);
         Assert.Equal(renderBefore, harness.Execution.RenderCount);
         Assert.Equal(fullRunsBefore, harness.Pipeline.FullRunCount);
         Assert.Equal(sceneRunsBefore, harness.Pipeline.SceneOnlyRunCount);
-    }
-
-    [Fact]
-    public async Task EmptyHistoricalPlacementCatalogKeepsToolboxSelectionOnly()
-    {
-        await using var harness = await PlacementHarness.CreateAsync();
-        var selection = new ToolboxSelectionState();
-        var taskItem = harness.Item(BpmnSemanticTypes.Task);
-        Assert.True(selection.Select(taskItem.ItemId));
-        var controller = new ToolboxPlacementController(
-            ToolboxPlacementCatalog.Empty,
-            selection,
-            new SequenceIdentityProvider(Identity("historical:unused")));
-        var before = harness.Composition.Document.CaptureSnapshot();
-        var beforeState = harness.Session.CaptureState();
-        var beforeRenders = harness.Execution.RenderCount;
-
-        var placement = await controller.TryPlaceAtCssPointAsync(
-            harness.Session,
-            new PointD(-1000d, -1000d));
-        await using var interaction = new Canvas2DInteractionController(harness.Session);
-        var ordinaryClick = await interaction.PointerActivatedAsync(
-            new PointD(-1000d, -1000d));
-        await harness.WaitForIdleAsync();
-
-        Assert.False(placement.Handled);
-        Assert.False(placement.IsCommitted);
-        Assert.False(controller.IsPlacementActive);
-        Assert.Equal(taskItem.ItemId, selection.SelectedItemId);
-        Assert.Equal(Canvas2DInteractionStatus.Unchanged, ordinaryClick.Status);
-        Assert.Equal(before, harness.Composition.Document.CaptureSnapshot());
-        Assert.Equal(beforeState.HistoryStatus,
-            harness.Session.CaptureState().HistoryStatus);
-        Assert.Equal(beforeRenders, harness.Execution.RenderCount);
-    }
-
-    [Fact]
-    public async Task HostPrimaryDownRejectsOverlapBeforeHitTestingAndConsumesThePointerBoundary()
-    {
-        await using var harness = await HostHarness.CreateAsync();
-        var toolboxSelection = HostToolboxSelection(harness.Host);
-        var toolbox = new ToolboxCatalog(BpmnPluginRegistration.N1.ToolboxContributions);
-        var taskItem = Assert.Single(toolbox.Items, item =>
-            item.ElementTypeId == BpmnSemanticTypes.Task);
-        var existingVisualId = harness.Composition.Document.VisualModel.VisualStates[0].Id;
-        var existingBody = NodeBody(harness.Scene, existingVisualId);
-        var clickCenter = Center(existingBody.Bounds);
-        var selected = await harness.Session.UpdateEditorStateAsync(new EditorStateSnapshot(
-            [existingVisualId],
-            viewport: harness.State.EditorState.Viewport));
-        Assert.True(selected.Succeeded);
-        var before = harness.Composition.Document.CaptureSnapshot();
-        var beforeRenders = harness.Execution.RenderCount;
-
-        Assert.True(toolboxSelection.Select(taskItem.ItemId));
-        await harness.Host.RefreshToolboxPlacementAsync();
-        Assert.Equal("crosshair", harness.Host.CaptureState().CssCursor);
-        Assert.Equal(before, harness.Composition.Document.CaptureSnapshot());
-        Assert.Equal(beforeRenders, harness.Execution.RenderCount);
-
-        await SendPointerAsync(
-            harness,
-            CanvasPointerEventKind.Down,
-            pointerId: 8100,
-            clickCenter,
-            button: 0,
-            buttons: 1);
-        await SendPointerAsync(
-            harness,
-            CanvasPointerEventKind.Up,
-            pointerId: 8100,
-            clickCenter,
-            button: 0,
-            buttons: 0);
-        await harness.Session.WaitForIdleAsync();
-
-        Assert.Equal(before, harness.Composition.Document.CaptureSnapshot());
-        Assert.Equal(existingVisualId, Assert.Single(harness.State.EditorState.Selection));
-        Assert.Equal(taskItem.ItemId, toolboxSelection.SelectedItemId);
-        Assert.Contains(harness.State.EditorState.TemporaryFeedback,
-            feedback => feedback.PlacementPreview is { IsAllowed: false });
-
-        // A rejected placement consumes its input boundary instead of starting a node gesture.
-        Assert.Null(harness.State.EditorState.ActiveGesture);
-        clickCenter = PlacementCenter;
-        await SendPointerAsync(harness, CanvasPointerEventKind.Down, pointerId: 8102,
-            clickCenter, button: 0, buttons: 1);
-        await SendPointerAsync(harness, CanvasPointerEventKind.Up, pointerId: 8102,
-            clickCenter, button: 0, buttons: 0);
-        await harness.Session.WaitForIdleAsync();
-
-        var after = harness.Composition.Document.CaptureSnapshot();
-        var createdTask = Assert.Single(after.SemanticModel.Elements, element =>
-            element.TypeId == BpmnSemanticTypes.Task &&
-            !before.SemanticModel.Elements.Any(previous => previous.Id == element.Id));
-        var createdVisual = Assert.Single(after.VisualModel.VisualStates, visual =>
-            visual.SemanticElementId == createdTask.Id);
-        Assert.Equal(
-            new PointD(clickCenter.X - 60d, clickCenter.Y - 40d),
-            createdVisual.Position);
-        Assert.Equal(VisualPlacementMode.Pinned, createdVisual.PlacementMode);
-        Assert.Equal(createdVisual.Id,
-            Assert.Single(harness.State.EditorState.Selection));
-        Assert.NotEqual(existingVisualId,
-            Assert.Single(harness.State.EditorState.Selection));
-        Assert.Null(toolboxSelection.SelectedItemId);
-        Assert.Equal("default", harness.Host.CaptureState().CssCursor);
-
-        var afterPlacement = harness.Composition.Document.CaptureSnapshot();
-        await SendPointerAsync(
-            harness,
-            CanvasPointerEventKind.Down,
-            pointerId: 8101,
-            new PointD(-500d, -500d),
-            button: 0,
-            buttons: 1);
-        await SendPointerAsync(
-            harness,
-            CanvasPointerEventKind.Up,
-            pointerId: 8101,
-            new PointD(-500d, -500d),
-            button: 0,
-            buttons: 0);
-        Assert.Equal(afterPlacement, harness.Composition.Document.CaptureSnapshot());
-    }
-
-    [Fact]
-    public async Task HostRightClickCancelsWithoutCreatingAndReplacementToolCreatesOnce()
-    {
-        await using var harness = await HostHarness.CreateAsync();
-        var toolboxSelection = HostToolboxSelection(harness.Host);
-        var toolbox = new ToolboxCatalog(BpmnPluginRegistration.N100.ToolboxContributions);
-        var taskItem = Assert.Single(toolbox.Items, item =>
-            item.ElementTypeId == BpmnSemanticTypes.Task);
-        var gatewayItem = Assert.Single(toolbox.Items, item =>
-            item.ElementTypeId == BpmnSemanticTypes.ExclusiveGateway);
-        var before = harness.Composition.Document.CaptureSnapshot();
-        var clickCenter = PlacementCenter;
-
-        Assert.True(toolboxSelection.Select(taskItem.ItemId));
-        await harness.Host.RefreshToolboxPlacementAsync();
-        await SendPointerAsync(
-            harness,
-            CanvasPointerEventKind.ContextMenu,
-            pointerId: 8200,
-            clickCenter,
-            button: 2,
-            buttons: 0);
-        Assert.Equal(before, harness.Composition.Document.CaptureSnapshot());
-        Assert.Null(toolboxSelection.SelectedItemId);
-        Assert.Equal("default", harness.Host.CaptureState().CssCursor);
-
-        Assert.True(toolboxSelection.Select(gatewayItem.ItemId));
-        await harness.Host.RefreshToolboxPlacementAsync();
-        await SendPointerAsync(
-            harness,
-            CanvasPointerEventKind.Down,
-            pointerId: 8201,
-            clickCenter,
-            button: 0,
-            buttons: 1);
-        await SendPointerAsync(
-            harness,
-            CanvasPointerEventKind.Up,
-            pointerId: 8201,
-            clickCenter,
-            button: 0,
-            buttons: 0);
-        await harness.Session.WaitForIdleAsync();
-
-        var after = harness.Composition.Document.CaptureSnapshot();
-        Assert.Empty(after.SemanticModel.Elements.Where(element =>
-            element.TypeId == BpmnSemanticTypes.Task &&
-            !before.SemanticModel.Elements.Any(previous => previous.Id == element.Id)));
-        var gateway = Assert.Single(after.SemanticModel.Elements, element =>
-            element.TypeId == BpmnSemanticTypes.ExclusiveGateway &&
-            !before.SemanticModel.Elements.Any(previous => previous.Id == element.Id));
-        var visual = Assert.Single(after.VisualModel.VisualStates, candidate =>
-            candidate.SemanticElementId == gateway.Id);
-        Assert.Equal(new PointD(clickCenter.X - 24d, clickCenter.Y - 24d), visual.Position);
-        Assert.Empty(visual.ConnectorAnchors);
-        Assert.Equal(visual.Id, Assert.Single(harness.State.EditorState.Selection));
-        Assert.Null(toolboxSelection.SelectedItemId);
-
-        Assert.True(toolboxSelection.Select(taskItem.ItemId));
-        await harness.Host.RefreshToolboxPlacementAsync();
-        await harness.Host.CancelToolboxPlacementAsync();
-        Assert.Null(toolboxSelection.SelectedItemId);
-        Assert.Equal("default", harness.Host.CaptureState().CssCursor);
-        Assert.Equal(after, harness.Composition.Document.CaptureSnapshot());
     }
 
     public static TheoryData<SemanticTypeId, double, double, Canvas2DSceneGeometryKind, string?>
@@ -718,20 +431,19 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
             },
         };
 
-    private static async ValueTask<ToolboxPlacementControllerResult> PlaceAsync(
+    private static async ValueTask<NativePlacementResult> PlaceAsync(
         PlacementHarness harness,
         PointD documentPoint)
     {
         var scene = Assert.IsType<Canvas2DScene>(harness.Session.CaptureState().CurrentScene);
-        var result = await harness.Controller.TryPlaceAtCssPointAsync(
-            harness.Session,
+        var result = await harness.PlaceAsync(harness.Item(BpmnSemanticTypes.Task).ItemId,
             scene.ViewportTransform.TransformPoint(documentPoint));
         await harness.WaitForIdleAsync();
         return result;
     }
 
     private static void AssertSemanticDefaults(
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         SemanticElementSnapshot element,
         long expectedTaskNumber)
     {
@@ -739,7 +451,7 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
             element.TypeId == BpmnSemanticTypes.EndEvent)
         {
             Assert.Empty(element.Properties);
-            Assert.True(composition.PropertiesSchemaCatalog.TryGetSchema(
+            Assert.True(new ElementPropertiesSchemaCatalog(BpmnPluginRegistration.N100.PropertiesSchemas).TryGetSchema(
                 element.TypeId,
                 out var eventSchema));
             var nameField = Assert.Single(eventSchema!.Fields);
@@ -753,7 +465,7 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
         Assert.False(element.Properties.ContainsKey(BpmnSemanticProperties.Description));
         Assert.Equal(PropertyValueKind.Text, code.Kind);
         Assert.Equal(PropertyValueKind.Text, name.Kind);
-        Assert.True(composition.PropertiesSchemaCatalog.TryGetSchema(
+        Assert.True(new ElementPropertiesSchemaCatalog(BpmnPluginRegistration.N100.PropertiesSchemas).TryGetSchema(
             element.TypeId,
             out var schema));
         Assert.NotNull(schema);
@@ -845,38 +557,6 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
         IToolboxPlacementCommandFactory factory) =>
         new([new ToolboxPlacementRegistration(itemId, factory)]);
 
-    private static ToolboxSelectionState HostToolboxSelection(DocumentCanvasHost host) =>
-        Assert.IsType<ToolboxSelectionState>(typeof(DocumentCanvasHost)
-            .GetField("_toolboxSelection", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(host));
-
-    private static Task SendPointerAsync(
-        HostHarness harness,
-        CanvasPointerEventKind kind,
-        long pointerId,
-        PointD documentPoint,
-        int button,
-        int buttons)
-    {
-        var css = harness.Scene.ViewportTransform.TransformPoint(documentPoint);
-        return (harness.Pointer.Callback ?? throw new InvalidOperationException(
-            "The pointer observer has no managed callback."))(new CanvasPointerInput(
-            kind,
-            pointerId,
-            button,
-            buttons,
-            IsPrimary: true,
-            ClientX: css.X + 17d,
-            ClientY: css.Y + 23d,
-            CanvasLeft: 17d,
-            CanvasTop: 23d,
-            AltKey: false,
-            ControlKey: false,
-            MetaKey: false,
-            ShiftKey: false,
-            CaptureGeneration: 0));
-    }
-
     internal sealed class SequenceIdentityProvider : IDocumentCreationIdentityProvider
     {
         private readonly Queue<DocumentCreationIdentity> _identities;
@@ -958,14 +638,15 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
             AuthoritativeDocumentComponent.VisualModel;
     }
 
+    internal sealed record NativePlacementResult(bool IsCommitted, VisualStateId? CreatedVisualStateId, ImmutableArray<Diagnostic> Diagnostics);
+
     internal sealed class PlacementHarness : IAsyncDisposable
     {
         private PlacementHarness(
-            DocumentCanvasComposition composition,
+            NativePipelineFixture composition,
             EditingSession session,
             ToolboxCatalog toolbox,
-            ToolboxSelectionState selection,
-            ToolboxPlacementController controller,
+            IDocumentCreationIdentityProvider identities,
             RecordingSubscriber events,
             RecordingRenderExecution execution,
             PipelineProbe pipeline,
@@ -974,23 +655,26 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
             Composition = composition;
             Session = session;
             Toolbox = toolbox;
-            Selection = selection;
-            Controller = controller;
+            Identities = identities;
             Events = events;
             Execution = execution;
             Pipeline = pipeline;
             SurfaceSize = surfaceSize;
         }
 
-        internal DocumentCanvasComposition Composition { get; }
+        internal NativePipelineFixture Composition { get; }
 
         internal EditingSession Session { get; }
 
         internal ToolboxCatalog Toolbox { get; }
 
-        internal ToolboxSelectionState Selection { get; }
+        internal IDocumentCreationIdentityProvider Identities { get; }
 
-        internal ToolboxPlacementController Controller { get; }
+        // Historical node-factory cases remain lower-layer coverage even where the
+        // current toolbox exposes the type through a variant instead of a separate tool.
+        private ToolboxPlacementCatalog PlacementCatalog => new(Composition.ToolboxPlacementCatalog.Registrations
+            .Concat(BpmnPluginRegistration.N1.ToolboxPlacementRegistrations)
+            .GroupBy(r => r.ToolboxItemId).Select(group => group.First()));
 
         internal RecordingSubscriber Events { get; }
 
@@ -1008,7 +692,7 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
             SequenceIdentityProvider? identities = null,
             int? failFullRunNumber = null)
         {
-            var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+            var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
             var events = new RecordingSubscriber();
             var source = composition.Configuration;
             var configuration = new EditingSessionConfiguration(
@@ -1046,8 +730,7 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
                 "phase-n1-placement-integration-canvas",
                 surfaceSize);
             Assert.True(initialized.Succeeded);
-            composition = BpmnModelerTestComposition.WithDocument(composition,
-                await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, configuration, renderer));
+            composition = composition with { Document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, configuration, renderer) };
             var pipeline = new PipelineProbe(
                 new EditingSessionPipeline(configuration),
                 failFullRunNumber);
@@ -1061,23 +744,41 @@ public sealed class PhaseN1ToolboxPlacementIntegrationTests
             await session.WaitForIdleAsync();
             Assert.Equal(EditingSessionStatus.Ready, session.CaptureState().Status);
             var toolbox = new ToolboxCatalog(BpmnPluginRegistration.N1.ToolboxContributions);
-            var selection = new ToolboxSelectionState();
             var identityProvider = identities ?? new SequenceIdentityProvider(
                 Identity($"default:{Guid.NewGuid():N}"));
-            var controller = new ToolboxPlacementController(
-                new ToolboxPlacementCatalog(BpmnPluginRegistration.N1.ToolboxPlacementRegistrations, toolbox),
-                selection,
-                identityProvider);
             return new PlacementHarness(
                 composition,
                 session,
                 toolbox,
-                selection,
-                controller,
+                identityProvider,
                 events,
                 execution,
                 pipeline,
                 surfaceSize);
+        }
+
+        internal Canvas2DPlacementEvaluation Evaluate(ToolboxItemId item, PointD css,
+            IDocumentCreationIdentityProvider? identities = null)
+        {
+            Assert.True(PlacementCatalog.TryGetRegistration(item, out var registration));
+            Assert.True(new Canvas2DPlacementEvaluator().TryEvaluate(Session.CaptureState(), Composition.Document.CaptureSnapshot(),
+                null, identities ?? Identities, item, registration!, css, out var evaluation, out var diagnostics),
+                string.Join("; ", diagnostics));
+            return evaluation!;
+        }
+
+        internal async ValueTask<NativePlacementResult> PlaceAsync(ToolboxItemId item, PointD css,
+            IDocumentCreationIdentityProvider? identities = null, ToolboxPlacementCatalog? catalog = null)
+        {
+            Assert.True((catalog ?? PlacementCatalog).TryGetRegistration(item, out var registration));
+            if (!new Canvas2DPlacementEvaluator().TryEvaluate(Session.CaptureState(), Composition.Document.CaptureSnapshot(),
+                null, identities ?? Identities, item, registration!, css, out var evaluation, out var diagnostics))
+                return new(false, null, diagnostics);
+            var plan = Canvas2DPlacementPlanner.Plan(evaluation!, registration!, Composition.SpatialEditPlanners);
+            if (!plan.Succeeded) return new(false, null, plan.Diagnostics);
+            var result = await Session.ExecuteAsync(plan.Plan!.Command);
+            await WaitForIdleAsync();
+            return new(result.IsCommitted, result.IsCommitted ? plan.Plan.CreatedVisualStateId : null, result.Diagnostics);
         }
 
         internal async ValueTask WaitForIdleAsync()

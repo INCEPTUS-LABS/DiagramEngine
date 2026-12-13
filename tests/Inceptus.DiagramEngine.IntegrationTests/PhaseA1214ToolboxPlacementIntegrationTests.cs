@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
@@ -21,15 +21,14 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
     {
         await using var harness = await Harness.CreateAsync();
         var identities = new CountingIdentityProvider();
-        var controller = Controller(harness, identities);
-        harness.Selection.Select(new ToolboxItemId("bpmn:toolbox:task"));
+        var tool = new ToolboxItemId("bpmn:toolbox:task");
         var before = harness.Composition.Document.CaptureSnapshot();
         var beforeState = harness.Session.CaptureState();
         var beforeEvents = harness.Events.Events.Count;
         var exported = NativeDocumentSerializer.Export(harness.Composition.Document);
         var free = new PointD(1100d, 400d);
 
-        var update = await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, free));
+        var update = await PreviewAsync(harness, tool, Css(harness, free), identities);
         Assert.Empty(update.Diagnostics);
         var green = Preview(harness);
         Assert.True(green.PlacementPreview!.IsAllowed);
@@ -41,24 +40,24 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
         Assert.Equal(exported.AsEnumerable(), NativeDocumentSerializer.Export(harness.Composition.Document).AsEnumerable());
 
         var unchanged = harness.Session.CaptureState();
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, free));
+        await PreviewAsync(harness, tool, Css(harness, free), identities);
         Assert.Same(unchanged.CurrentScene, harness.Session.CaptureState().CurrentScene);
         Assert.Equal(unchanged.Generation, harness.Session.CaptureState().Generation);
 
         var obstacle = Bodies(harness).First();
-        var redClick = await controller.TryPlaceAtCssPointAsync(harness.Session, Css(harness, Center(obstacle.Bounds)));
+        await PreviewAsync(harness, tool, Css(harness, Center(obstacle.Bounds)), identities);
+        var redClick = await harness.PlaceAsync(tool, Css(harness, Center(obstacle.Bounds)), identities);
         Assert.False(redClick.IsCommitted);
         Assert.Contains(redClick.Diagnostics, diagnostic => diagnostic.Code == "TOOLBOX_PLACEMENT_BLOCKED");
         Assert.False(Preview(harness).PlacementPreview!.IsAllowed);
-        Assert.True(controller.IsPlacementActive);
         Assert.Equal(0, identities.Count);
         Assert.Equal(before, harness.Composition.Document.CaptureSnapshot());
         Assert.Equal(beforeState.HistoryStatus, harness.Session.CaptureState().HistoryStatus);
         Assert.Equal(beforeEvents, harness.Events.Events.Count);
 
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, free));
+        await PreviewAsync(harness, tool, Css(harness, free), identities);
         var expected = Preview(harness).Bounds;
-        var placed = await controller.TryPlaceAtCssPointAsync(harness.Session, Css(harness, free));
+        var placed = await harness.PlaceAsync(tool, Css(harness, free), identities);
         await harness.WaitForIdleAsync();
         Assert.True(placed.IsCommitted, Diagnostics(placed));
         Assert.Equal(1, identities.Count);
@@ -68,8 +67,6 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
         Assert.Equal(beforeState.HistoryStatus.EntryCount + 1, harness.Session.CaptureState().HistoryStatus.EntryCount);
         Assert.Equal(beforeEvents + 1, harness.Events.Events.Count);
         Assert.Equal(expected, Bodies(harness).Single(item => item.Origin.VisualStateId == placed.CreatedVisualStateId).Bounds);
-        Assert.Equal(placed.CreatedVisualStateId, Assert.Single(harness.Session.CaptureState().EditorState.Selection));
-        Assert.DoesNotContain(harness.Session.CaptureState().EditorState.TemporaryFeedback, feedback => feedback.PlacementPreview is not null);
         Assert.True((await harness.Session.UndoAsync()).IsCommitted);
         await harness.WaitForIdleAsync();
         Assert.Equal(before.SemanticModel.Elements.AsEnumerable(), harness.Composition.Document.CaptureSnapshot().SemanticModel.Elements.AsEnumerable());
@@ -84,10 +81,9 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
     {
         await using var harness = await Harness.CreateAsync();
         var identities = new CountingIdentityProvider();
-        var controller = Controller(harness, identities);
-        harness.Selection.Select(new ToolboxItemId("bpmn:toolbox:task"));
+        var tool = new ToolboxItemId("bpmn:toolbox:task");
         var point = new PointD(1000d, 500d);
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, point));
+        await PreviewAsync(harness, tool, Css(harness, point), identities);
         Assert.True(Preview(harness).PlacementPreview!.IsAllowed);
         var state = harness.Session.CaptureState();
         var obstacle = new CreateBpmnTaskCommand(state.DocumentId, state.DocumentRevision,
@@ -97,7 +93,8 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
         await harness.WaitForIdleAsync();
         Assert.True((await harness.Session.UpdateViewportAsync(new ViewportSnapshot(1.5d, new VectorD(70d, -20d)))).Succeeded);
         var before = harness.Session.CaptureState();
-        var result = await controller.TryPlaceAtCssPointAsync(harness.Session, Css(harness, point));
+        await PreviewAsync(harness, tool, Css(harness, point), identities);
+        var result = await harness.PlaceAsync(tool, Css(harness, point), identities);
         Assert.False(result.IsCommitted);
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "TOOLBOX_PLACEMENT_BLOCKED");
         Assert.Equal(before.DocumentRevision, harness.Session.CaptureState().DocumentRevision);
@@ -113,8 +110,8 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
     public async Task BoundaryContactIsAllowedButPositiveAreaOverlapAndNegativeOriginAreRejected()
     {
         await using var harness = await Harness.CreateAsync();
-        var controller = Controller(harness, new CountingIdentityProvider());
-        harness.Selection.Select(new ToolboxItemId("bpmn:toolbox:start-event"));
+        var identities = new CountingIdentityProvider();
+        var tool = new ToolboxItemId("bpmn:toolbox:start-event");
         var state = harness.Session.CaptureState();
         Assert.True((await harness.Session.ExecuteAsync(new CreateBpmnTaskCommand(state.DocumentId, state.DocumentRevision,
             new SemanticElementId("a1214:isolated"), new VisualStateId("a1214:isolated:visual"),
@@ -123,12 +120,12 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
         Assert.True((await harness.Session.UpdateEditorStateAsync(new EditorStateSnapshot(
             selection: [new VisualStateId("a1214:isolated:visual")],
             viewport: harness.Session.CaptureState().EditorState.Viewport))).Succeeded);
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, new PointD(1138d, 540d)));
+        await PreviewAsync(harness, tool, Css(harness, new PointD(1138d, 540d)), identities);
         Assert.True(Preview(harness).PlacementPreview!.IsAllowed);
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, new PointD(1137.999d, 540d)));
+        await PreviewAsync(harness, tool, Css(harness, new PointD(1137.999d, 540d)), identities);
         Assert.False(Preview(harness).PlacementPreview!.IsAllowed);
         Assert.Contains(Preview(harness).PlacementPreview!.Diagnostics, diagnostic => diagnostic.Code == "TOOLBOX_PLACEMENT_BLOCKED");
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, new PointD(17d, 17d)));
+        await PreviewAsync(harness, tool, Css(harness, new PointD(17d, 17d)), identities);
         Assert.False(Preview(harness).PlacementPreview!.IsAllowed);
         Assert.Equal(new RectD(-1d, -1d, 36d, 36d), Preview(harness).Bounds);
     }
@@ -137,7 +134,7 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
     public async Task CaptionOutsideNodeBodyDoesNotBecomeAnExtraPlacementObstacle()
     {
         await using var harness = await Harness.CreateAsync();
-        var controller = Controller(harness, new CountingIdentityProvider());
+        var identities = new CountingIdentityProvider();
         var semanticId = new SemanticElementId("a1214:caption-owner");
         var state = harness.Session.CaptureState();
         Assert.True((await harness.Session.ExecuteAsync(new CreateBpmnExclusiveGatewayCommand(state.DocumentId, state.DocumentRevision,
@@ -153,8 +150,8 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
         var candidate = new RectD(point.X - 18d, point.Y - 18d, 36d, 36d);
         Assert.True(candidate.Intersects(caption.Bounds));
         Assert.False(candidate.Intersects(body.Bounds));
-        harness.Selection.Select(new ToolboxItemId("bpmn:toolbox:start-event"));
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, point));
+        var tool = new ToolboxItemId("bpmn:toolbox:start-event");
+        await PreviewAsync(harness, tool, Css(harness, point), identities);
         Assert.True(Preview(harness).PlacementPreview!.IsAllowed);
     }
 
@@ -162,8 +159,8 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
     public async Task ConnectorPathsAndSelectionDoNotBlockAndCandidateNeverBecomesAnObstacle()
     {
         await using var harness = await Harness.CreateAsync();
-        var controller = Controller(harness, new CountingIdentityProvider());
-        harness.Selection.Select(new ToolboxItemId("bpmn:toolbox:start-event"));
+        var identities = new CountingIdentityProvider();
+        var tool = new ToolboxItemId("bpmn:toolbox:start-event");
         var bodies = Bodies(harness).ToArray();
         var scene = harness.Session.CaptureState().CurrentScene!;
         var candidates = scene.Items.Where(item => item.Layer == Canvas2DSceneLayer.Connector && item.Geometry.Points.Length >= 2)
@@ -173,13 +170,15 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
                 !bodies.Any(body => body.Bounds.Intersects(new RectD(point.X - 18d, point.Y - 18d, 36d, 36d))))
             .ToArray();
         Assert.NotEmpty(candidates);
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, candidates[0]));
+        await PreviewAsync(harness, tool, Css(harness, candidates[0]), identities);
         Assert.True(Preview(harness).PlacementPreview!.IsAllowed);
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, candidates[0] + new VectorD(0.1d, 0d)));
+        await PreviewAsync(harness, tool, Css(harness, candidates[0] + new VectorD(0.1d, 0d)), identities);
         Assert.True(Preview(harness).PlacementPreview!.IsAllowed);
         Assert.DoesNotContain(Bodies(harness), item => (item.Origin.Categories & Canvas2DSceneOriginCategory.EditorState) != 0);
-        Assert.True(controller.Cancel());
-        Assert.True(await ToolboxPlacementController.ClearPreviewAsync(harness.Session));
+        var editor = harness.Session.CaptureState().EditorState;
+        Assert.True((await harness.Session.UpdateEditorStateAsync(new EditorStateSnapshot(editor.Selection,
+            editor.HoveredObjectId, editor.ActiveToolId, editor.FocusTargetId, editor.Viewport, editor.ActiveGesture,
+            [], editor.ToolState, editor.SemanticSceneSelection))).Succeeded);
         Assert.DoesNotContain(harness.Session.CaptureState().EditorState.TemporaryFeedback, feedback => feedback.PlacementPreview is not null);
     }
 
@@ -188,29 +187,36 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
     {
         await using var harness = await Harness.CreateAsync();
         var identities = new CountingIdentityProvider();
-        var controller = Controller(harness, identities);
-        harness.Selection.Select(new ToolboxItemId("bpmn:toolbox:message-boundary-event"));
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, new PointD(1100d, 600d)));
+        var tool = new ToolboxItemId("bpmn:toolbox:message-boundary-event");
+        await PreviewAsync(harness, tool, Css(harness, new PointD(1100d, 600d)), identities);
         Assert.False(Preview(harness).PlacementPreview!.IsAllowed);
-        var invalid = await controller.TryPlaceAtCssPointAsync(harness.Session, Css(harness, new PointD(1100d, 600d)));
+        var invalid = await harness.PlaceAsync(tool, Css(harness, new PointD(1100d, 600d)), identities);
         Assert.False(invalid.IsCommitted);
         Assert.Equal(0, identities.Count);
         var host = Bodies(harness).First(item => harness.Composition.Document.CaptureSnapshot().SemanticModel.Elements.Any(element =>
             element.Id == item.Origin.SemanticElementId && BpmnActivitySemanticTypes.IsActivity(element.TypeId)));
         var attachmentPoint = new PointD(host.Bounds.Left + host.Bounds.Width / 2d, host.Bounds.Bottom);
-        await controller.UpdatePreviewAtCssPointAsync(harness.Session, Css(harness, attachmentPoint));
+        await PreviewAsync(harness, tool, Css(harness, attachmentPoint), identities);
         var preview = Preview(harness);
         Assert.True(preview.PlacementPreview!.IsAllowed, string.Join("; ", preview.PlacementPreview.Diagnostics.Select(diagnostic => diagnostic.Message)));
         Assert.Equal(host.Origin.VisualStateId, preview.PlacementPreview.AttachmentCandidate!.Target.VisualStateId);
         Assert.True(host.Bounds.Intersects(preview.Bounds!.Value));
-        var result = await controller.TryPlaceAtCssPointAsync(harness.Session, Css(harness, attachmentPoint));
+        var result = await harness.PlaceAsync(tool, Css(harness, attachmentPoint), identities);
         await harness.WaitForIdleAsync();
         Assert.True(result.IsCommitted, Diagnostics(result));
         Assert.Equal(preview.Bounds, Bodies(harness).Single(item => item.Origin.VisualStateId == result.CreatedVisualStateId).Bounds);
     }
 
-    private static ToolboxPlacementController Controller(Harness harness, CountingIdentityProvider identities) =>
-        new(harness.Composition.ToolboxPlacementCatalog, harness.Selection, identities, harness.Composition.SpatialEditPlanners);
+    private static async Task<Canvas2DPlacementEvaluation> PreviewAsync(Harness harness, ToolboxItemId tool,
+        PointD css, IDocumentCreationIdentityProvider identities)
+    {
+        var evaluation = harness.Evaluate(tool, css, identities);
+        var editor = harness.Session.CaptureState().EditorState;
+        Assert.True((await harness.Session.UpdateEditorStateAsync(new EditorStateSnapshot(editor.Selection,
+            editor.HoveredObjectId, editor.ActiveToolId, editor.FocusTargetId, editor.Viewport, editor.ActiveGesture,
+            evaluation.Feedback is { } feedback ? [feedback] : [], editor.ToolState, editor.SemanticSceneSelection))).Succeeded);
+        return evaluation;
+    }
 
     private static EditorFeedbackSnapshot Preview(Harness harness) =>
         Assert.Single(harness.Session.CaptureState().EditorState.TemporaryFeedback, feedback => feedback.PlacementPreview is not null);
@@ -224,7 +230,7 @@ public sealed class PhaseA1214ToolboxPlacementIntegrationTests
 
     private static PointD Center(RectD bounds) => new(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d);
 
-    private static string Diagnostics(ToolboxPlacementControllerResult result) =>
+    private static string Diagnostics(PhaseN1ToolboxPlacementIntegrationTests.NativePlacementResult result) =>
         string.Join("; ", result.Diagnostics.Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}"));
 
     private sealed class CountingIdentityProvider : IDocumentCreationIdentityProvider

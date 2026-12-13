@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Canvas2D.Interaction;
+using Inceptus.DiagramEngine.Contracts.EditorState;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Contracts.Canvas2D;
 using Inceptus.DiagramEngine.Contracts.Creation;
@@ -27,14 +29,14 @@ public sealed class PhaseA1214PlacementMeasurementsIntegrationTests(ITestOutputH
     [InlineData(500)]
     public async Task PlacementMovementScalesByBodyScanWhileKeepingPersistentPipelineAndUploadsIdle(int nodeCount)
     {
-        var source = await BpmnModelerTestComposition.CreateDemoAsync();
+        var source = await NativeBpmnTestPipeline.CreateDemoAsync();
         var document = CreateDocument(nodeCount);
-        var composition = new DocumentCanvasComposition(document, source.Configuration, source.PropertiesSchemaCatalog,
-            source.Counters, source.ToolboxPlacementCatalog, spatialEditPlanners: source.SpatialEditPlanners);
+        var composition = source with { Document = document };
         await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync(composition);
-        var selection = new ToolboxSelectionState();
-        var controller = new ToolboxPlacementController(source.ToolboxPlacementCatalog, selection,
-            new NoIdentityProvider(), source.SpatialEditPlanners);
+        var evaluator = new Canvas2DPlacementEvaluator();
+        var itemId = new ToolboxItemId("bpmn:toolbox:task");
+        Assert.True(source.ToolboxPlacementCatalog.TryGetRegistration(itemId, out var registration));
+        var identities = new NoIdentityProvider();
         var before = test.State;
         var full = test.Pipeline.FullRuns;
         var rebuilds = test.Pipeline.Rebuilds;
@@ -45,11 +47,6 @@ public sealed class PhaseA1214PlacementMeasurementsIntegrationTests(ITestOutputH
         Assert.Equal(3, regions.Length);
         Assert.Equal(nodeCount, before.ProjectedGraph!.Nodes.Count(node => node.RegionEnvelope is null));
         var samples = new List<Sample>();
-        var armed = Stopwatch.GetTimestamp();
-        var armingReuses = test.Pipeline.PlacementReuses;
-        selection.Select(new ToolboxItemId("bpmn:toolbox:task"));
-        var armingMs = Stopwatch.GetElapsedTime(armed).TotalMilliseconds;
-        var armingCompositions = test.Pipeline.PlacementReuses - armingReuses;
 
         async Task Measure(string operation, PointD point, bool allowed)
         {
@@ -57,12 +54,19 @@ public sealed class PhaseA1214PlacementMeasurementsIntegrationTests(ITestOutputH
             var compositionElapsed = test.Pipeline.PlacementCompositionElapsed;
             var renders = test.Execution.ViewportRenderCount;
             var started = Stopwatch.GetTimestamp();
-            await controller.UpdatePreviewAtCssPointAsync(test.Session, test.State.CurrentScene!.ViewportTransform.TransformPoint(point));
+            Assert.True(evaluator.TryEvaluate(test.State, test.Snapshot,
+                registration!.SupportsGrid ? test.Session.GridSettings : null, identities, itemId, registration,
+                test.State.CurrentScene!.ViewportTransform.TransformPoint(point), out var evaluation, out var diagnostics),
+                string.Join("; ", diagnostics.Select(item => item.Message)));
+            var editor = test.State.EditorState;
+            Assert.True((await test.Session.UpdateEditorStateAsync(new EditorStateSnapshot(editor.Selection,
+                editor.HoveredObjectId, editor.ActiveToolId, editor.FocusTargetId, editor.Viewport, editor.ActiveGesture,
+                evaluation!.Feedback is { } feedback ? [feedback] : [], editor.ToolState, editor.SemanticSceneSelection))).Succeeded);
             var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             var preview = Assert.Single(test.State.EditorState.TemporaryFeedback, feedback => feedback.PlacementPreview is not null);
             Assert.Equal(allowed, preview.PlacementPreview!.IsAllowed);
             Assert.True(test.State.IsCurrentScenePresented);
-            var metrics = Assert.IsType<ToolboxPlacementEvaluationMetrics>(controller.LastEvaluationMetrics);
+            var metrics = Assert.IsType<Canvas2DPlacementEvaluationMetrics>(evaluator.LastEvaluationMetrics);
             Assert.Equal(nodeCount, metrics.ApplicableBodyCount);
             var viewportRenders = test.Execution.ViewportRenderCount - renders;
             samples.Add(new(operation, elapsed, metrics.EvaluationElapsed.TotalMilliseconds,
@@ -97,8 +101,10 @@ public sealed class PhaseA1214PlacementMeasurementsIntegrationTests(ITestOutputH
         var retired = Stopwatch.GetTimestamp();
         var retirementReuses = test.Pipeline.PlacementReuses;
         var retirementCompositionStarted = test.Pipeline.PlacementCompositionElapsed;
-        controller.Cancel();
-        Assert.True(await ToolboxPlacementController.ClearPreviewAsync(test.Session));
+        var current = test.State.EditorState;
+        Assert.True((await test.Session.UpdateEditorStateAsync(new EditorStateSnapshot(current.Selection,
+            current.HoveredObjectId, current.ActiveToolId, current.FocusTargetId, current.Viewport, current.ActiveGesture,
+            [], current.ToolState, current.SemanticSceneSelection))).Succeeded);
         var retirementMs = Stopwatch.GetElapsedTime(retired).TotalMilliseconds;
         var retirementCompositions = test.Pipeline.PlacementReuses - retirementReuses;
         var retirementCompositionMs = (test.Pipeline.PlacementCompositionElapsed - retirementCompositionStarted).TotalMilliseconds;
@@ -116,13 +122,11 @@ public sealed class PhaseA1214PlacementMeasurementsIntegrationTests(ITestOutputH
         output.WriteLine(JsonSerializer.Serialize(new
         {
             nodeCount,
-            armingMs,
-            armingCompositions,
             retirementMs,
             retirementCompositions,
             retirementCompositionMs,
             sampleCount = samples.Count,
-            boundaries = "Managed controller call to completed renderer acknowledgement; recording renderer, not browser Canvas pixels.",
+            boundaries = "Managed placement evaluation and feedback update to completed renderer acknowledgement; recording renderer, not browser Canvas pixels.",
             fullRuns = test.Pipeline.FullRuns - full,
             fullSceneRebuilds = test.Pipeline.Rebuilds - rebuilds,
             fullUploads = test.Execution.FullUploadCount - uploads,

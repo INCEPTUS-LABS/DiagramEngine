@@ -1,4 +1,6 @@
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Contracts.Hosting;
+using ViewportSnapshot = Inceptus.DiagramEngine.Contracts.EditorState.ViewportSnapshot;
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -25,13 +27,13 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         Assert.True(IsUnassignedDestinationAvailable(fixture, probe));
 
         var catchEvent = await PlaceInUnassignedAsync(fixture, "message-catch-event", new PointD(100d, 40d));
-        Assert.True(catchEvent.IsCommitted, Diagnostics(catchEvent.Diagnostics));
-        var catchEventId = Assert.IsType<VisualStateId>(catchEvent.CreatedVisualStateId);
+        Assert.True(catchEvent.Commit.HasValue, Diagnostics(catchEvent.Diagnostics));
+        var catchEventId = Assert.IsType<VisualStateId>(Assert.Single(fixture.State.EditorState.Selection));
         Assert.Equal(new SizeD(36d, 36d), fixture.Visual(catchEventId).Size);
         traces.Add(ObserveUnassigned("after first Catch Event", fixture, probe));
 
         var task = await PlaceInUnassignedAsync(fixture, "task", probe);
-        traces.Add($"second placement: committed={task.IsCommitted}; {Diagnostics(task.Diagnostics)}");
+        traces.Add($"second placement: committed={task.Commit.HasValue}; {Diagnostics(task.Diagnostics)}");
         traces.Add(ObserveUnassigned("after second placement attempt", fixture, probe));
         var move = await TryMoveToUnassignedAsync(fixture, Fixture.RegionNodes[0], probe);
         traces.Add($"incoming move: status={move.Status}; {Diagnostics(move.Diagnostics)}");
@@ -51,16 +53,16 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         var availableAfterRedo = IsUnassignedDestinationAvailable(fixture, probe);
 
         var nextCatchEvent = await PlaceInUnassignedAsync(fixture, "message-catch-event", new PointD(100d, 40d));
-        traces.Add($"replacement Catch Event: committed={nextCatchEvent.IsCommitted}; {Diagnostics(nextCatchEvent.Diagnostics)}");
+        traces.Add($"replacement Catch Event: committed={nextCatchEvent.Commit.HasValue}; {Diagnostics(nextCatchEvent.Diagnostics)}");
         var nextPlacement = await PlaceInUnassignedAsync(fixture, "start-event", new PointD(250d, 160d));
-        traces.Add($"next placement: committed={nextPlacement.IsCommitted}; {Diagnostics(nextPlacement.Diagnostics)}");
+        traces.Add($"next placement: committed={nextPlacement.Commit.HasValue}; {Diagnostics(nextPlacement.Diagnostics)}");
         traces.Add(ObserveUnassigned("after repeated placement", fixture, probe));
 
         Assert.Equal(emptyRegion.Id, Unassigned(fixture).Id);
         Assert.Equal(emptyRegion.LocalToSceneTransform, Unassigned(fixture).LocalToSceneTransform);
-        Assert.True(task.IsCommitted && move.Status == Canvas2DInteractionStatus.Committed &&
+        Assert.True(task.Commit.HasValue && move.Status == Canvas2DInteractionStatus.Committed &&
             availableAfterDelete && availableAfterUndo && availableAfterRedo &&
-            nextCatchEvent.IsCommitted && nextPlacement.IsCommitted, string.Join(Environment.NewLine, traces));
+            nextCatchEvent.Commit.HasValue && nextPlacement.Commit.HasValue, string.Join(Environment.NewLine, traces));
         fixture.AssertReady();
     }
 
@@ -86,8 +88,8 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
             var before = fixture.Document;
             var stateBefore = fixture.State;
             var result = await PlaceInRegionAsync(fixture, containerId, "message-catch-event", point);
-            Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
-            var id = Assert.IsType<VisualStateId>(result.CreatedVisualStateId);
+            Assert.True(result.Commit.HasValue, Diagnostics(result.Diagnostics));
+            var id = Assert.IsType<VisualStateId>(Assert.Single(fixture.State.EditorState.Selection));
             Assert.Equal(point - new VectorD(18d, 18d), fixture.Visual(id).Position);
             Assert.Equal(new SizeD(36d, 36d), fixture.Visual(id).Size);
             AssertUnrelatedVisualsUnchanged(before, fixture.Document);
@@ -126,8 +128,8 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
             // Distinct complete bodies fit the existing destination without relying on overlap or centre-only containment.
             var point = new PointD(80d + index % 4 * 160d, index < 4 ? 50d : 150d);
             var result = await PlaceInUnassignedAsync(fixture, types[index], point);
-            Assert.True(result.IsCommitted, $"{types[index]}: {Diagnostics(result.Diagnostics)}");
-            var id = Assert.IsType<VisualStateId>(result.CreatedVisualStateId);
+            Assert.True(result.Commit.HasValue, $"{types[index]}: {Diagnostics(result.Diagnostics)}");
+            var id = Assert.IsType<VisualStateId>(Assert.Single(fixture.State.EditorState.Selection));
             var visual = fixture.Visual(id);
             AssertPointNear(point - new VectorD(visual.Size.Width / 2d, visual.Size.Height / 2d), visual.Position);
             AssertUnrelatedVisualsUnchanged(before, fixture.Document);
@@ -151,10 +153,10 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
             var before = fixture.Document;
             var state = fixture.State;
             var result = await PlaceInUnassignedAsync(fixture, type, point);
-            Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
+            Assert.True(result.Commit.HasValue, Diagnostics(result.Diagnostics));
             AssertUnrelatedVisualsUnchanged(before, fixture.Document);
             AssertSuccessfulSpatialMutation(fixture, before, state);
-            return Assert.IsType<VisualStateId>(result.CreatedVisualStateId);
+            return Assert.IsType<VisualStateId>(Assert.Single(fixture.State.EditorState.Selection));
         }
         async Task Move(VisualStateId id, SemanticElementId? containerId, PointD point)
         {
@@ -192,15 +194,15 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         var before = fixture.Document;
         var state = fixture.State;
         var rejected = await PlaceInUnassignedAsync(fixture, "message-catch-event", new PointD(10d, 10d));
-        Assert.False(rejected.IsCommitted);
+        Assert.False(rejected.Commit.HasValue);
         Assert.Contains(rejected.Diagnostics, diagnostic => diagnostic.Code == "CMD_VISUAL_STATE_GEOMETRY_INVALID");
         Assert.Same(before, fixture.Document);
         Assert.Equal(state.DocumentRevision, fixture.State.DocumentRevision);
         Assert.Equal(state.HistoryStatus, fixture.State.HistoryStatus);
         Assert.True(IsUnassignedDestinationAvailable(fixture, new PointD(400d, 180d)));
         var accepted = await PlaceInUnassignedAsync(fixture, "message-catch-event", new PointD(400d, 160d));
-        Assert.True(accepted.IsCommitted, Diagnostics(accepted.Diagnostics));
-        Assert.Equal(new PointD(382d, 142d), fixture.Visual(Assert.IsType<VisualStateId>(accepted.CreatedVisualStateId)).Position);
+        Assert.True(accepted.Commit.HasValue, Diagnostics(accepted.Diagnostics));
+        Assert.Equal(new PointD(382d, 142d), fixture.Visual(Assert.IsType<VisualStateId>(Assert.Single(fixture.State.EditorState.Selection))).Position);
     }
 
     [Theory]
@@ -211,12 +213,12 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
     {
         await using var fixture = await CreateEmptyUnassignedFixtureAsync();
         var first = await PlaceInUnassignedAsync(fixture, "message-catch-event", new PointD(100d, 40d));
-        Assert.True(first.IsCommitted, Diagnostics(first.Diagnostics));
+        Assert.True(first.Commit.HasValue, Diagnostics(first.Diagnostics));
         var previousRegion = Unassigned(fixture);
         var previousScene = fixture.State.CurrentScene;
         // Arm and preview before recomposition; the eventual click must reacquire the new Scene.
-        fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:task"));
-        await fixture.Placement.UpdatePreviewAtCssPointAsync(fixture.Session,
+        fixture.PlacementItem = new ToolboxItemId("bpmn:toolbox:task");
+        await fixture.PreviewAsync(
             fixture.Css(previousRegion.MapLocalToScene(new PointD(400d, 140d))));
         if (change == "collapse")
         {
@@ -243,10 +245,10 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         Assert.Equal(previousRegion.Id, Unassigned(fixture).Id);
         var before = fixture.Document;
         var stateBefore = fixture.State;
-        var result = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session,
+        var result = await fixture.PlaceAsync(
             fixture.Css(Unassigned(fixture).MapLocalToScene(new PointD(400d, 140d))));
         await fixture.Session.WaitForIdleAsync();
-        Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
+        Assert.True(result.Commit.HasValue, Diagnostics(result.Diagnostics));
         AssertUnrelatedVisualsUnchanged(before, fixture.Document);
         AssertSuccessfulSpatialMutation(fixture, before, stateBefore);
         var moved = await TryMoveToUnassignedAsync(fixture, Fixture.RegionNodes[2], new PointD(140d, 180d));
@@ -267,7 +269,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
                 assignment => assignment.SemanticElementId == fixture.Visual(id).SemanticElementId);
         }
         var result = await PlaceInUnassignedAsync(fixture, "message-catch-event", new PointD(200d, 60d));
-        Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
+        Assert.True(result.Commit.HasValue, Diagnostics(result.Diagnostics));
         var moved = await TryMoveToUnassignedAsync(fixture, Fixture.RegionNodes[2], new PointD(120d, 280d));
         Assert.Equal(Canvas2DInteractionStatus.Committed, moved.Status);
         Assert.True(IsUnassignedDestinationAvailable(fixture, new PointD(400d, 180d)));
@@ -307,7 +309,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
     {
         var state = fixture.State;
         var region = Unassigned(fixture);
-        return ToolboxPlacementController.TryResolvePlacementTarget(
+        return Inceptus.DiagramEngine.Canvas2D.Interaction.Canvas2DPlacementEvaluator.TryResolvePlacementTarget(
             state.CurrentScene!, state.ActiveScopeId, region.MapLocalToScene(canonicalPoint),
             out var resolvedPoint, out var scopeId, out var target) &&
             target?.Id == region.Id && scopeId == state.ActiveScopeId && resolvedPoint == canonicalPoint;
@@ -327,22 +329,21 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
             $"ToolboxApplicable={IsUnassignedDestinationAvailable(fixture, canonicalProbe)}; moveApplicable={moveApplicable}";
     }
 
-    private static async Task<ToolboxPlacementControllerResult> PlaceInUnassignedAsync(
+    private static async Task<Operation<CommitReceipt>> PlaceInUnassignedAsync(
         Fixture fixture, string toolboxName, PointD canonicalPoint) =>
         await PlaceInRegionAsync(fixture, null, toolboxName, canonicalPoint);
 
-    private static async Task<ToolboxPlacementControllerResult> PlaceInRegionAsync(
+    private static async Task<Operation<CommitReceipt>> PlaceInRegionAsync(
         Fixture fixture, SemanticElementId? containerId, string toolboxName, PointD canonicalPoint)
     {
-        fixture.ToolboxSelection.Select(new ToolboxItemId($"bpmn:toolbox:{toolboxName}"));
-        var result = await fixture.Placement.TryPlaceAtCssPointAsync(
-            fixture.Session, fixture.Css(Destination(fixture, containerId).MapLocalToScene(canonicalPoint)));
+        fixture.PlacementItem = new ToolboxItemId($"bpmn:toolbox:{toolboxName}");
+        var result = await fixture.PlaceAsync(fixture.Css(Destination(fixture, containerId).MapLocalToScene(canonicalPoint)));
         await fixture.Session.WaitForIdleAsync();
         fixture.AssertReady();
-        if (result.IsCommitted)
+        if (result.Commit.HasValue)
         {
-            Assert.False(fixture.Placement.IsPlacementActive);
-            Assert.Null(fixture.ToolboxSelection.SelectedItemId);
+            Assert.False(fixture.Public.Session.CaptureState().Interaction.IsAvailable);
+            Assert.Null(fixture.State.EditorState.ActiveToolId);
         }
         return result;
     }

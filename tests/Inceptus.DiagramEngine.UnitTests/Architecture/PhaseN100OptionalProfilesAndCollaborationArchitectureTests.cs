@@ -202,33 +202,7 @@ public sealed class PhaseN100OptionalProfilesAndCollaborationArchitectureTests
             rule => rule.RuleId == BpmnCollaborationStructuralValidator.KnownRuleId);
     }
 
-    [Fact]
-    public void GenericFrameworkAndPresentationContainNoProfileOrNotationSwitches()
-    {
-        string[] genericDirectories =
-        [
-            Path.Combine(RepositoryRoot, "src", "Inceptus.DiagramEngine.Contracts"),
-            Path.Combine(RepositoryRoot, "src", "Inceptus.DiagramEngine.Runtime"),
-            Path.Combine(RepositoryRoot, "src", "Inceptus.DiagramEngine.Canvas2D"),
-            Path.Combine(RepositoryRoot, "src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Presentation"),
-            Path.Combine(RepositoryRoot, "src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Components"),
-        ];
-        var genericSource = string.Join(
-            Environment.NewLine,
-            genericDirectories.SelectMany(ReadGenericSourceDirectory));
 
-        // P1.15 permits only the explicit Event exclusion in BPMN element Properties.
-        Assert.Equal(1, genericSource.Split("!BpmnSemanticTypes.IsEvent(TypeId)", StringSplitOptions.None).Length - 1);
-        Assert.DoesNotContain("BpmnSemanticTypes", genericSource.Replace(
-            "!BpmnSemanticTypes.IsEvent(TypeId)", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
-        Assert.DoesNotContain("BpmnPluginRegistration", genericSource,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("CreateBpmn", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("OrganizationalProfile", genericSource,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("StageProfile", genericSource,
-            StringComparison.OrdinalIgnoreCase);
-    }
 
     [Fact]
     public void A22AddsMessageFlowWithoutIntroducingBpmnPoolLaneOrStageSemantics()

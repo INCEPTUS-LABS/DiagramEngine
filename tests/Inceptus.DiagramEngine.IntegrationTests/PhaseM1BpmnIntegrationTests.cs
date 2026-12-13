@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
 using Inceptus.DiagramEngine.Canvas2D.Rendering.Interop;

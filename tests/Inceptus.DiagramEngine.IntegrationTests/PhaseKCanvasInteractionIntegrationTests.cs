@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.HitTesting;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;

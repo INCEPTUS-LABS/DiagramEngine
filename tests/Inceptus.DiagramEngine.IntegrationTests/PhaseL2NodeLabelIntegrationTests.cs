@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Bpmn;
+using Inceptus.DiagramEngine.Bpmn.Commands;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
@@ -9,10 +11,14 @@ using Inceptus.DiagramEngine.Contracts.Canvas2D;
 using Inceptus.DiagramEngine.Contracts.Commands;
 using Inceptus.DiagramEngine.Contracts.Diagnostics;
 using Inceptus.DiagramEngine.Contracts.Documents;
+using Inceptus.DiagramEngine.Contracts.EditorState;
 using Inceptus.DiagramEngine.Contracts.Geometry;
 using Inceptus.DiagramEngine.Contracts.History;
+using Inceptus.DiagramEngine.Contracts.Hosting;
 using Inceptus.DiagramEngine.Contracts.Primitives;
 using Inceptus.DiagramEngine.Contracts.Text;
+using Inceptus.DiagramEngine.Contracts.Visuals;
+using Inceptus.DiagramEngine.Runtime.Documents;
 
 using static Inceptus.DiagramEngine.IntegrationTests.EditingSessionTestSynchronization;
 
@@ -20,6 +26,228 @@ namespace Inceptus.DiagramEngine.IntegrationTests;
 
 public sealed class PhaseL2NodeLabelIntegrationTests
 {
+    [Theory]
+    [InlineData("root", true, false, 0.75)]
+    [InlineData("root", false, true, 1.5)]
+    [InlineData("lanes", true, true, 1.25)]
+    [InlineData("nested", true, false, 1.0)]
+    [InlineData("nested", false, true, 1.25)]
+    public async Task StartAndEndNamesMoveIndependentlyAndReplayOnlyLabelProperties(
+        string scope, bool startEvent, bool selected, double zoom)
+    {
+        await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync();
+        if (scope == "lanes") await test.EnablePoolsAsync();
+        if (scope == "nested")
+            Assert.True((await test.Session.NavigateToScopeAsync(BpmnDemoPipeline.ProcessOrderScopeId)).Succeeded);
+        var id = (scope == "nested", startEvent) switch
+        {
+            (true, true) => BpmnDemoPipeline.ProcessOrderStartEventId,
+            (true, false) => BpmnDemoPipeline.ProcessOrderEndEventId,
+            (false, true) => BpmnDemoPipeline.StartEventId,
+            _ => BpmnDemoPipeline.EndEventId
+        };
+        await test.ExecuteAsync(new UpdateBpmnEventNameCommand(test.Snapshot.DocumentId, test.Snapshot.Revision, id, ""));
+        Assert.DoesNotContain(test.State.CurrentScene!.Items, item => item.Origin.SemanticElementId == id &&
+            item.Metadata.ContainsKey(Canvas2DNodeLabelGestureMetadata.InteractionCapable));
+        await test.ExecuteAsync(new UpdateBpmnEventNameCommand(test.Snapshot.DocumentId, test.Snapshot.Revision, id, "Reviewed event"));
+        var visual = test.Snapshot.VisualModel.VisualStates.Single(item => item.SemanticElementId == id);
+        var viewport = test.State.EditorState.Viewport;
+        Assert.True((await test.Session.UpdateEditorStateAsync(new EditorStateSnapshot(
+            selection: selected ? [visual.Id] : [], viewport: new(zoom, viewport.Pan, viewport.VisibleDocumentRegion)))).Succeeded);
+        var scene = test.State.CurrentScene!;
+        var target = Assert.Single(scene.Items.Where(item => item.Layer == Canvas2DSceneLayer.Label && item.Origin.VisualStateId == visual.Id &&
+            item.Metadata.ContainsKey(Canvas2DNodeLabelGestureMetadata.InteractionCapable)));
+        Assert.Equal(startEvent && selected ? 8 : 0, scene.Items.Count(item => item.Origin.VisualStateId == visual.Id &&
+            item.Origin.StableSourceKey?.StartsWith("node-label-resize-zone:", StringComparison.Ordinal) == true));
+        var original = test.Snapshot;
+        var history = test.State.HistoryStatus;
+        var label = Center(target.Bounds);
+        var finish = label + new VectorD(20, 2);
+        await using var interaction = test.CreateInteractionController();
+        await interaction.PointerPressedAsync(Pointer(61, scene, label, button: 0, buttons: 1));
+        await interaction.PointerReleasedAsync(Pointer(61, scene, label, button: 0));
+        Assert.Equal(original, test.Snapshot);
+        Assert.Equal(history, test.State.HistoryStatus);
+
+        await interaction.PointerPressedAsync(Pointer(62, scene, label, button: 0, buttons: 1));
+        await interaction.PointerMovedAsync(Pointer(62, scene, finish, buttons: 1));
+        await interaction.PointerCancelledAsync(62);
+        Assert.Equal(original, test.Snapshot);
+        Assert.Equal(history, test.State.HistoryStatus);
+
+        await interaction.PointerPressedAsync(Pointer(63, scene, label, button: 0, buttons: 1));
+        var preview = await interaction.PointerMovedAsync(Pointer(63, scene, finish, buttons: 1));
+        Assert.Equal(Canvas2DNodeLabelGestureMetadata.Kind, preview.SessionState.EditorState.ActiveGesture?.Kind);
+        Assert.Equal(scene.Items.Where(Canvas2DNodeBodyMetadata.IsNodeBody),
+            preview.SessionState.CurrentScene!.Items.Where(Canvas2DNodeBodyMetadata.IsNodeBody));
+        Assert.Equal(original, test.Snapshot);
+        var released = await interaction.PointerReleasedAsync(Pointer(63, scene, finish, button: 0));
+        Assert.Equal(UpdateNodeLabelVisualOverrideCommand.KnownTypeId, released.PersistentOperation?.CommandTypeId);
+        await test.Session.WaitForIdleAsync();
+        var moved = test.Snapshot;
+        Assert.Equal(original.Revision.Increment(), moved.Revision);
+        Assert.Equal(history.EntryCount + 1, test.State.HistoryStatus.EntryCount);
+        var updated = moved.VisualModel.VisualStates.Single(item => item.Id == visual.Id);
+        Assert.True(NodeLabelVisualOverride.TryRead(updated.Properties, out _));
+        Assert.Equal(visual.Position, updated.Position);
+        Assert.Equal(visual.Size, updated.Size);
+        Assert.Equal(visual.ConnectorAnchors.ToArray(), updated.ConnectorAnchors.ToArray());
+        Assert.Equal(visual.Properties, NodeLabelVisualOverride.UpdateProperties(updated.Properties, null));
+        Assert.Equal(original.VisualModel.VisualStates.Where(item => item.Id != visual.Id),
+            moved.VisualModel.VisualStates.Where(item => item.Id != visual.Id));
+        var savedScopes = original.VisualModel.RoutingScopes!.Value;
+        var movedScopes = moved.VisualModel.RoutingScopes!.Value;
+        Assert.Equal(savedScopes.Select(item => item.ScopeId), movedScopes.Select(item => item.ScopeId));
+        foreach (var (beforeScope, afterScope) in savedScopes.Zip(movedScopes))
+        {
+            Assert.Equal(beforeScope.Connectors.ToArray(), afterScope.Connectors.ToArray());
+            Assert.Equal(beforeScope.Geometry.Nodes.ToArray(), afterScope.Geometry.Nodes.ToArray());
+            Assert.Equal(beforeScope.Geometry.Regions.ToArray(), afterScope.Geometry.Regions.ToArray());
+            Assert.Equal(beforeScope.Geometry.Captions.Where(item => item.OwnerVisualStateId != visual.Id),
+                afterScope.Geometry.Captions.Where(item => item.OwnerVisualStateId != visual.Id));
+        }
+        Assert.Equal(original.SemanticModel.Elements.ToArray(), moved.SemanticModel.Elements.ToArray());
+        Assert.Equal(original.SemanticModel.Relationships.ToArray(), moved.SemanticModel.Relationships.ToArray());
+        var reopened = NativeDocumentSerializer.Import(NativeDocumentSerializer.Export(moved).AsMemory(),
+            BpmnPlugin.CreateContributions(new()).AnchorPolicies);
+        Assert.True(reopened.Succeeded, string.Join("; ", reopened.Diagnostics));
+        Assert.Equal(moved, reopened.Document!.CaptureSnapshot());
+
+        Assert.True((await test.Session.UndoAsync()).IsCommitted);
+        await test.Session.WaitForIdleAsync();
+        Assert.Equal(original.VisualModel.VisualStates.ToArray(), test.Snapshot.VisualModel.VisualStates.ToArray());
+        Assert.True((await test.Session.RedoAsync()).IsCommitted);
+        await test.Session.WaitForIdleAsync();
+        Assert.Equal(moved.VisualModel.VisualStates.ToArray(), test.Snapshot.VisualModel.VisualStates.ToArray());
+
+        if (scope == "root" && startEvent)
+        {
+            await using var readOnly = await PublicSessionIntegrationFixture.CreateAsync(moved, NativeAccessMode.ReadOnly);
+            var guard = readOnly.Guard;
+            var rejected = await readOnly.Session.Commands.ExecuteAsync(
+                new UpdateNodeLabelVisualOverrideCommand(guard.DocumentId, guard.Revision, visual.Id, null), guard);
+            Assert.Equal(OperationStatus.Rejected, rejected.Status);
+            Assert.Equal(moved, readOnly.Document);
+            Assert.Equal(0, readOnly.State.History.EntryCount);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 0.75)]
+    [InlineData(true, 1.5)]
+    public async Task StartEventNameResizeChangesOnlyLabelAndReplaysThroughHistory(bool nested, double zoom)
+    {
+        await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync();
+        if (nested)
+            Assert.True((await test.Session.NavigateToScopeAsync(BpmnDemoPipeline.ProcessOrderScopeId)).Succeeded);
+        var id = nested ? BpmnDemoPipeline.ProcessOrderStartEventId : BpmnDemoPipeline.StartEventId;
+        await test.ExecuteAsync(new UpdateBpmnEventNameCommand(test.Snapshot.DocumentId, test.Snapshot.Revision, id, "Resize this Start Event name"));
+        var original = test.Snapshot;
+        var visual = original.VisualModel.VisualStates.Single(item => item.SemanticElementId == id);
+        var viewport = test.State.EditorState.Viewport;
+        Assert.True((await test.Session.UpdateEditorStateAsync(new EditorStateSnapshot(
+            selection: [visual.Id], viewport: new(zoom, viewport.Pan, viewport.VisibleDocumentRegion)))).Succeeded);
+        var scene = test.State.CurrentScene!;
+        var label = Assert.Single(scene.Items.Where(item => item.Layer == Canvas2DSceneLayer.Label && item.Origin.VisualStateId == visual.Id &&
+            item.Metadata.ContainsKey(Canvas2DNodeLabelGestureMetadata.InteractionCapable)));
+        var handle = Assert.Single(scene.Items.Where(item => item.Origin.VisualStateId == visual.Id &&
+            item.Origin.StableSourceKey?.StartsWith("node-label-resize-zone:east:", StringComparison.Ordinal) == true));
+        var origin = Center(handle.Bounds);
+        var end = origin + new VectorD(30, 0);
+        var history = test.State.HistoryStatus;
+        await using var interaction = test.CreateInteractionController();
+
+        await interaction.PointerPressedAsync(Pointer(81, scene, origin, button: 0, buttons: 1));
+        await interaction.PointerReleasedAsync(Pointer(81, scene, origin, button: 0));
+        Assert.Equal(original, test.Snapshot);
+        Assert.Equal(history, test.State.HistoryStatus);
+
+        await interaction.PointerPressedAsync(Pointer(82, scene, origin, button: 0, buttons: 1));
+        var preview = await interaction.PointerMovedAsync(Pointer(82, scene, end, buttons: 1));
+        Assert.Equal(Canvas2DNodeLabelGestureMetadata.Kind, preview.SessionState.EditorState.ActiveGesture?.Kind);
+        Assert.Equal(scene.Items.Where(Canvas2DNodeBodyMetadata.IsNodeBody),
+            preview.SessionState.CurrentScene!.Items.Where(Canvas2DNodeBodyMetadata.IsNodeBody));
+        await interaction.PointerCancelledAsync(82);
+        Assert.Equal(original, test.Snapshot);
+        Assert.Equal(history, test.State.HistoryStatus);
+
+        await interaction.PointerPressedAsync(Pointer(83, scene, origin, button: 0, buttons: 1));
+        await interaction.PointerMovedAsync(Pointer(83, scene, end, buttons: 1));
+        var released = await interaction.PointerReleasedAsync(Pointer(83, scene, end, button: 0));
+        Assert.Equal(UpdateNodeLabelVisualOverrideCommand.KnownTypeId, released.PersistentOperation?.CommandTypeId);
+        await test.Session.WaitForIdleAsync();
+        var resized = test.Snapshot;
+        var updated = resized.VisualModel.VisualStates.Single(item => item.Id == visual.Id);
+        Assert.True(NodeLabelVisualOverride.TryRead(updated.Properties, out var labelOverride));
+        Assert.Equal(label.Bounds.Width + 30, labelOverride!.Width, 8);
+        Assert.Equal(Math.Max(label.Bounds.Height, Canvas2DNodeLabelResizeGeometry.MinimumHeight), labelOverride.Height, 8);
+        Assert.Equal(visual.Position, updated.Position);
+        Assert.Equal(visual.Size, updated.Size);
+        Assert.Equal(visual.ConnectorAnchors.ToArray(), updated.ConnectorAnchors.ToArray());
+        Assert.Equal(visual.Properties, NodeLabelVisualOverride.UpdateProperties(updated.Properties, null));
+        Assert.Equal(original.VisualModel.VisualStates.Where(item => item.Id != visual.Id),
+            resized.VisualModel.VisualStates.Where(item => item.Id != visual.Id));
+        Assert.Equal(original.SemanticModel.Elements.ToArray(), resized.SemanticModel.Elements.ToArray());
+        Assert.Equal(original.SemanticModel.Relationships.ToArray(), resized.SemanticModel.Relationships.ToArray());
+        Assert.Equal(original.SemanticModel.ScopeMemberships.ToArray(), resized.SemanticModel.ScopeMemberships.ToArray());
+        Assert.Equal(original.Revision.Increment(), resized.Revision);
+        Assert.Equal(history.EntryCount + 1, test.State.HistoryStatus.EntryCount);
+        foreach (var (beforeScope, afterScope) in original.VisualModel.RoutingScopes!.Value.Zip(resized.VisualModel.RoutingScopes!.Value))
+        {
+            Assert.Equal(beforeScope.ScopeId, afterScope.ScopeId);
+            Assert.Equal(beforeScope.Connectors.ToArray(), afterScope.Connectors.ToArray());
+            Assert.Equal(beforeScope.Geometry.Nodes.ToArray(), afterScope.Geometry.Nodes.ToArray());
+            Assert.Equal(beforeScope.Geometry.Regions.ToArray(), afterScope.Geometry.Regions.ToArray());
+            Assert.Equal(beforeScope.Geometry.Captions.Where(item => item.OwnerVisualStateId != visual.Id),
+                afterScope.Geometry.Captions.Where(item => item.OwnerVisualStateId != visual.Id));
+        }
+
+        var reopened = NativeDocumentSerializer.Import(NativeDocumentSerializer.Export(resized).AsMemory(),
+            BpmnPlugin.CreateContributions(new()).AnchorPolicies);
+        Assert.True(reopened.Succeeded, string.Join("; ", reopened.Diagnostics));
+        Assert.Equal(resized, reopened.Document!.CaptureSnapshot());
+        Assert.True((await test.Session.UndoAsync()).IsCommitted);
+        await test.Session.WaitForIdleAsync();
+        Assert.Equal(original.VisualModel.VisualStates.ToArray(), test.Snapshot.VisualModel.VisualStates.ToArray());
+        Assert.Equal(original.VisualModel.RoutingScopes!.Value.ToArray(), test.Snapshot.VisualModel.RoutingScopes!.Value.ToArray());
+        Assert.True((await test.Session.RedoAsync()).IsCommitted);
+        await test.Session.WaitForIdleAsync();
+        Assert.Equal(resized.VisualModel.VisualStates.ToArray(), test.Snapshot.VisualModel.VisualStates.ToArray());
+        Assert.Equal(resized.VisualModel.RoutingScopes!.Value.ToArray(), test.Snapshot.VisualModel.RoutingScopes!.Value.ToArray());
+    }
+
+    [Fact]
+    public async Task OverlappingIndependentNamesDoNotOfferEitherEventBodyAsFallback()
+    {
+        await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync();
+        var startId = BpmnDemoPipeline.StartEventId;
+        var endId = BpmnDemoPipeline.EndEventId;
+        foreach (var id in new[] { startId, endId })
+            await test.ExecuteAsync(new UpdateBpmnEventNameCommand(test.Snapshot.DocumentId, test.Snapshot.Revision, id, "Shared location"));
+
+        PointD LabelCenter(SemanticElementId id) => Center(test.State.CurrentScene!.Items.Single(item =>
+            item.Origin.SemanticElementId == id && item.Metadata.ContainsKey(Canvas2DNodeLabelGestureMetadata.InteractionCapable)).Bounds);
+        var scene = test.State.CurrentScene!;
+        var start = LabelCenter(startId);
+        var end = LabelCenter(endId);
+        await using var interaction = test.CreateInteractionController();
+        await interaction.PointerPressedAsync(Pointer(71, scene, start, button: 0, buttons: 1));
+        await interaction.PointerMovedAsync(Pointer(71, scene, end, buttons: 1));
+        Assert.Equal(Canvas2DInteractionStatus.Committed,
+            (await interaction.PointerReleasedAsync(Pointer(71, scene, end, button: 0))).Status);
+        await test.Session.WaitForIdleAsync();
+        var before = test.Snapshot;
+        var history = test.State.HistoryStatus;
+        scene = test.State.CurrentScene!;
+        var rejected = await interaction.PointerPressedAsync(Pointer(72, scene, end, button: 0, buttons: 1));
+        Assert.Contains(rejected.Diagnostics, diagnostic => diagnostic.Code == Canvas2DInteractionDiagnosticCodes.InvalidGestureTarget);
+        var finish = end + new VectorD(22, 0);
+        await interaction.PointerMovedAsync(Pointer(72, scene, finish, buttons: 1));
+        await interaction.PointerReleasedAsync(Pointer(72, scene, finish, button: 0));
+        Assert.Equal(before, test.Snapshot);
+        Assert.Equal(history, test.State.HistoryStatus);
+    }
+
     [Fact]
     public async Task GammaLabelStaysCenteredThroughSelectionResizeUndoRedoAndMove()
     {

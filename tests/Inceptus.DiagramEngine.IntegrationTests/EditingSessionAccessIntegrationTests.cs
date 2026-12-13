@@ -1,6 +1,7 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -25,8 +26,8 @@ public sealed class EditingSessionAccessIntegrationTests
     [InlineData(true)]
     public async Task AccessPolicyControlsPersistentEditsThroughTheRealBpmnPipeline(bool readOnly)
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
-        var execution = new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
+        var execution = new NativeRecordingRenderExecution();
         await using var renderer = new Canvas2DRenderer(execution,
             new Canvas2DRendererConfiguration(
                 fontResources:
@@ -36,7 +37,7 @@ public sealed class EditingSessionAccessIntegrationTests
                 ],
                 defaultFontFamily: "DejaVu Sans"));
         Assert.True((await renderer.InitializeAsync("session-access", new Canvas2DSurfaceSize(1400d, 900d, 1d))).Succeeded);
-        var document = await BpmnModelerTestComposition.PrepareFreshDocumentAsync(
+        var document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(
             composition.Document, composition.Configuration, renderer);
         var events = new RecordingSubscriber();
         var source = composition.Configuration;

@@ -51,43 +51,7 @@ public sealed class PhaseM322ExternalNodeLabelArchitectureTests
         Assert.DoesNotContain("Bpmn", sceneSource, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void RendererJavaScriptLayoutAndRoutingRemainPlacementUnaware()
-    {
-        var rendererSource = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Rendering",
-            "*.cs");
-        var layoutRoutingSource = string.Concat(
-            ReadProductionFile(
-                "Inceptus.DiagramEngine.Bpmn",
-                "Layout",
-                "BpmnLayoutAlgorithm.cs"),
-            ReadProductionFile(
-                "Inceptus.DiagramEngine.Bpmn",
-                "Routing",
-                "BpmnRoutingAlgorithm.cs"));
-        var javaScript = string.Concat(
-            File.ReadAllText(Path.Combine(
-                RepositoryRoot,
-                "src",
-                "Inceptus.DiagramEngine.Canvas2D",
-                "wwwroot",
-                "inceptus.canvas2d.js")),
-            File.ReadAllText(Path.Combine(
-                RepositoryRoot,
-                "src",
-                "Inceptus.DiagramEngine.Bpmn.Blazor",
-                "wwwroot",
-                "inceptus.presentation.js")));
 
-        Assert.DoesNotContain(nameof(NodeLabelPlacementKind), rendererSource, StringComparison.Ordinal);
-        Assert.DoesNotContain(nameof(NodeLabelPlacementKind), javaScript, StringComparison.Ordinal);
-        Assert.DoesNotContain(nameof(NodeLabelPlacementKind), layoutRoutingSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("OutsideBelow", rendererSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("OutsideBelow", javaScript, StringComparison.Ordinal);
-        Assert.DoesNotContain("OutsideBelow", layoutRoutingSource, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void BpmnContributesPlacementButDoesNotMeasureWrapOrCreateGatewayText()
@@ -147,7 +111,7 @@ public sealed class PhaseM322ExternalNodeLabelArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string RepositoryRoot
     {

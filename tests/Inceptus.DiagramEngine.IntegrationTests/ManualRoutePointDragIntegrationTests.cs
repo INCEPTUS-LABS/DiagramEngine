@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -31,7 +31,7 @@ public sealed class ManualRoutePointDragIntegrationTests
         await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync();
         var owner = await PrepareAsync(test, false, zoom);
         Assert.True((await test.Session.ResizeAsync(new Canvas2DSurfaceSize(1000, 700, dpr))).Succeeded);
-        var path = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).Path;
+        var path = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).Path;
         PointD[] original = [path[0], new(500, 114), new(600, 114), new(600, 220), new(700, 240), path[^1]];
         await test.ExecuteAsync(new UpdateConnectionRouteCommand(test.Snapshot.DocumentId, test.Snapshot.Revision, owner, original));
         var before = test.Snapshot;
@@ -69,7 +69,7 @@ public sealed class ManualRoutePointDragIntegrationTests
         Assert.Equal(Canvas2DInteractionStatus.Committed,
             (await controller.PointerReleasedAsync(Pointer(test, new(680, 114 + 8 / zoom), ctrl))).Status);
         await test.Session.WaitForIdleAsync();
-        var saved = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner);
+        var saved = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner);
         var finalY = ctrl ? 114 + 8 / zoom : 114;
         if (ctrl) Assert.Equal(finalY, saved.Path[2].Y, 8);
         else Assert.Equal(114d, saved.Path[2].Y); // exact authored neighbour equality
@@ -85,11 +85,11 @@ public sealed class ManualRoutePointDragIntegrationTests
         var committedRoute = saved;
         Assert.True((await test.Session.UndoAsync()).IsCommitted);
         await test.Session.WaitForIdleAsync();
-        Assert.Equal(original, BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).Path.AsEnumerable());
-        Assert.Equal(ConnectorRoutingType.Manual, BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).RoutingType);
+        Assert.Equal(original, NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).Path.AsEnumerable());
+        Assert.Equal(ConnectorRoutingType.Manual, NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).RoutingType);
         Assert.True((await test.Session.RedoAsync()).IsCommitted);
         await test.Session.WaitForIdleAsync();
-        Assert.Equal(committedRoute, BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner));
+        Assert.Equal(committedRoute, NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner));
         foreach (var scope in before.VisualModel.RoutingScopes!.Value)
             Assert.Equal(scope.Connectors.Where(item => item.VisualStateId != owner).ToArray(),
                 test.Snapshot.VisualModel.RoutingScopes!.Value.Single(item => item.ScopeId == scope.ScopeId)
@@ -130,7 +130,7 @@ public sealed class ManualRoutePointDragIntegrationTests
     {
         await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync();
         var owner = await PrepareAsync(test, false, zoom);
-        var path = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).Path;
+        var path = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).Path;
         System.Collections.Immutable.ImmutableArray<PointD> original =
             [path[0], new(500, 114), new(600, 114), new(600, 220), new(700, 240), path[^1]];
         await test.ExecuteAsync(new UpdateConnectionRouteCommand(test.Snapshot.DocumentId,
@@ -171,7 +171,7 @@ public sealed class ManualRoutePointDragIntegrationTests
         Assert.Equal(Canvas2DInteractionStatus.Committed,
             (await controller.PointerReleasedAsync(Pointer(test, start + finalDelta, true))).Status);
         await test.Session.WaitForIdleAsync();
-        var committed = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner);
+        var committed = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner);
         AssertPoints(Expected(finalDelta, true), committed.Path);
         AssertPoints(Expected(finalDelta, true)[1..^1], committed.ManualDefinition!.Value);
         Assert.Equal(before.Revision.Increment(), test.Snapshot.Revision);
@@ -247,11 +247,11 @@ public sealed class ManualRoutePointDragIntegrationTests
         foreach (var id in new[] { owner, crossingOwner })
             await test.ExecuteAsync(new SetConnectorRoutingTypeCommand(test.Snapshot.DocumentId,
                 test.Snapshot.Revision, id, ConnectorRoutingType.Manual));
-        var other = BpmnModelerTestComposition.SavedRoute(test.Snapshot, crossingOwner).Path;
+        var other = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, crossingOwner).Path;
         await test.ExecuteAsync(new UpdateConnectionRouteCommand(test.Snapshot.DocumentId,
             test.Snapshot.Revision, crossingOwner,
             [other[0], new(550, 80), new(550, 180), new(400, 180), new(400, 240), other[^1]]));
-        var path = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).Path;
+        var path = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).Path;
         Assert.Equal(new PointD(430, 114), path[0]);
         await test.ExecuteAsync(new UpdateConnectionRouteCommand(test.Snapshot.DocumentId,
             test.Snapshot.Revision, owner, [path[0], new(500, 114), path[^1]]));
@@ -270,7 +270,7 @@ public sealed class ManualRoutePointDragIntegrationTests
         await DragToAsync(new PointD(480, 114));
         // x=550 is beyond the horizontal endpoint x=480: no crossing remains.
         // It is also outside the END x=510 magnetic release radius at every zoom.
-        Assert.True(BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).Path[1].X < 550);
+        Assert.True(NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).Path[1].X < 550);
         AssertBridge(owner, new PointD(550, 118), false);
         await DragToAsync(new PointD(430, 220));
         // Now the moved segment is vertical x=430, y=114..220 and crosses
@@ -292,8 +292,8 @@ public sealed class ManualRoutePointDragIntegrationTests
 
         void AssertCrossing(PointD expected, int cStart, int cEnd)
         {
-            var manual = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).Path;
-            var otherPath = BpmnModelerTestComposition.SavedRoute(test.Snapshot, crossingOwner).Path;
+            var manual = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).Path;
+            var otherPath = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, crossingOwner).Path;
             var a = manual[0];
             var b = manual[1];
             var c = otherPath[cStart];
@@ -313,7 +313,7 @@ public sealed class ManualRoutePointDragIntegrationTests
                 item.Origin.VisualStateId == id && Canvas2DConnectorLineJumpMetadata.HasHitTarget(item));
             Assert.True(expected == jumps.Any(item => item.Geometry.Points.Contains(apex)),
                 $"Expected bridge {expected} at {apex}; edited path: " +
-                string.Join(";", BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).Path
+                string.Join(";", NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).Path
                     .Select(point => $"({point.X:R},{point.Y:R})")) + "; jump paths: " +
                 string.Join(";", jumps.SelectMany(item => item.Geometry.Points)
                     .Select(point => $"({point.X:R},{point.Y:R})")));
@@ -355,7 +355,7 @@ public sealed class ManualRoutePointDragIntegrationTests
                 Assert.Equal(scope.Connectors.Where(item => item.VisualStateId != owner).ToArray(),
                     after.Connectors.Where(item => item.VisualStateId != owner).ToArray());
             }
-            var committed = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).Path[1];
+            var committed = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).Path[1];
             Assert.Equal(destination.X, committed.X, 8);
             Assert.Equal(destination.Y, committed.Y, 8);
             Assert.Equal(committed, Canvas2DConnectorPathMetadata.Resolve(Connector(test, owner))[1]);
@@ -385,7 +385,7 @@ public sealed class ManualRoutePointDragIntegrationTests
         var fullRuns = test.Pipeline.FullRuns;
         var contributors = test.Contributions.Sum(item => item.Calls + item.Routes);
         var events = test.Events.Count;
-        var oldRoute = BpmnModelerTestComposition.SavedRoute(original, owner);
+        var oldRoute = NativeBpmnTestPipeline.SavedRoute(original, owner);
         var body = test.State.CurrentScene.Items.First(item => Canvas2DNodeBodyMetadata.IsNodeBody(item) && item.IsVisible);
         var editable = Canvas2DConnectorPathMetadata.ResolveEditable(connector);
         double? retainedX = null, retainedY = null;
@@ -428,7 +428,7 @@ public sealed class ManualRoutePointDragIntegrationTests
         Assert.Equal(original.Revision.Increment(), test.Snapshot.Revision);
         Assert.Equal(events + 1, test.Events.Count);
         Assert.Equal(state.HistoryStatus.EntryCount + 1, test.State.HistoryStatus.EntryCount);
-        var changed = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner);
+        var changed = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner);
         var expected = connector.ConnectorPresentationMapping?.MapSceneToLogical(final) ?? final;
         Assert.Equal(expected.X, changed.ManualDefinition!.Value[0].X, 8);
         Assert.Equal(expected.Y, changed.ManualDefinition.Value[0].Y, 8);
@@ -469,7 +469,7 @@ public sealed class ManualRoutePointDragIntegrationTests
         await using var controller = test.CreateInteractionController();
         await controller.PointerMovedAsync(Pointer(test, start));
         await controller.PointerPressedAsync(Pointer(test, start));
-        var endpoint = BpmnModelerTestComposition.SavedRoute(original, owner).Path[0];
+        var endpoint = NativeBpmnTestPipeline.SavedRoute(original, owner).Path[0];
         await controller.PointerMovedAsync(Pointer(test, new(endpoint.X + 5 / 0.8, start.Y + 30)));
         Assert.Contains(Canvas2DRouteGestureMetadata.SnapXTarget, test.State.EditorState.ActiveGesture!.Properties.Keys);
         if (stale)
@@ -502,7 +502,7 @@ public sealed class ManualRoutePointDragIntegrationTests
         var owner = test.Snapshot.VisualModel.VisualStates.Single(item => item.SemanticElementId == flow).Id;
         await test.ExecuteAsync(new SetConnectorRoutingTypeCommand(test.Snapshot.DocumentId,
             test.Snapshot.Revision, owner, ConnectorRoutingType.Manual));
-        var path = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner).Path;
+        var path = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner).Path;
         await test.ExecuteAsync(new UpdateConnectionRouteCommand(test.Snapshot.DocumentId, test.Snapshot.Revision,
             owner, [path[0], new PointD(480, 320), path[^1]]));
         Assert.True((await test.Session.UpdateEditorStateAsync(new EditorStateSnapshot(selection: [owner],

@@ -30,10 +30,11 @@ public sealed partial class EditingSession
     private async ValueTask<EditingSessionOperationResult> UpdateViewportCoreAsync(
         Func<ViewportSnapshot, ViewportSnapshot> requestedViewportFactory,
         CancellationToken cancellationToken,
-        bool isPanOperation = false)
+        bool isPanOperation = false,
+        bool commandGateHeld = false)
     {
         if (cancellationToken.IsCancellationRequested ||
-            !await TryEnterCommandAsync(cancellationToken).ConfigureAwait(false))
+            !commandGateHeld && !await TryEnterCommandAsync(cancellationToken).ConfigureAwait(false))
         {
             return OperationResult(
                 EditingSessionOperationStatus.Cancelled,
@@ -144,7 +145,7 @@ public sealed partial class EditingSession
         }
         finally
         {
-            _commandGate.Release();
+            if (!commandGateHeld) _commandGate.Release();
         }
 
         NotifyStateChanged();

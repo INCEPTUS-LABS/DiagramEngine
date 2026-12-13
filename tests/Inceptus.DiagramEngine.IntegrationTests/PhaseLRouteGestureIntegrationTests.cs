@@ -1,7 +1,7 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -122,7 +122,7 @@ public sealed class PhaseLRouteGestureIntegrationTests
         var construction = DocumentReconstructor.Reconstruct(snapshot);
         Assert.True(construction.Succeeded);
         var document = construction.Document!;
-        var composition = BpmnModelerComposition.Create(document);
+        var composition = NativeBpmnTestPipeline.Create(document);
         var events = new RecordingSubscriber();
         var source = composition.Configuration;
         var configuration = new EditingSessionConfiguration(source.ProjectionEngine, source.LayoutEngine,
@@ -133,7 +133,7 @@ public sealed class PhaseLRouteGestureIntegrationTests
             source.RoutingInputPreparer);
         var renderer = new Canvas2DRenderer(new RecordingRenderExecution(), RendererConfiguration());
         Assert.True((await renderer.InitializeAsync("phase-l:saved", new Canvas2DSurfaceSize(960, 640, 1))).Succeeded);
-        document = await BpmnModelerTestComposition.PrepareFreshDocumentAsync(document, configuration, renderer);
+        document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(document, configuration, renderer);
         var attached = await EditingSession.AttachAsync(document, renderer, configuration);
         Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
         return (document, attached.Session!, events);

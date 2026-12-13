@@ -1,5 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
+using Inceptus.DiagramEngine.Demo.Demo;
+
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Contracts.Commands;
@@ -8,7 +8,7 @@ using Inceptus.DiagramEngine.Contracts.Routing;
 using Inceptus.DiagramEngine.Contracts.Visuals;
 using Inceptus.DiagramEngine.Organizational.Commands;
 using Inceptus.DiagramEngine.Runtime.Documents;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
+
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -21,9 +21,9 @@ public sealed class PhaseA22UnassignedFlowIntegrationTests
     [InlineData("pack", true)]
     public async Task PoolToUnassignedFlowPreservesUnrelatedManualRouteAndNativeState(string pooled, bool reverse)
     {
-        var sample = await BpmnPoolDemoStartupDocumentProvider.Instance.GetInitialDocumentAsync();
-        var composition = await new BpmnModelerCompositionFactory(initialDocument: sample.CaptureSnapshot()).CreateAsync();
-        await using var host = await HostHarness.CreateAsync(composition);
+        var sample = await BpmnPoolDemoStartupDocumentProvider.GetInitialDocumentAsync();
+        var composition = await NativeBpmnTestPipeline.CreateAsync(sample.CaptureSnapshot());
+        await using var host = await NativeSessionFixture.CreateAsync(composition);
         var document = host.Composition.Document;
         async Task Commit(ICommand command)
         {
@@ -58,28 +58,27 @@ public sealed class PhaseA22UnassignedFlowIntegrationTests
         Assert.All(after.VisualModel.EnumerateConnectorRoutingRecords(), record => Assert.Equal(ConnectorRoutingOutcome.Path, record.Outcome));
         Assert.Equal(BpmnSemanticTypes.SequenceFlow, after.SemanticModel.Relationships.Single(flow => flow.Id == Id("unassigned-flow")).TypeId);
 
-        await host.Host.UndoAsync();
+        await host.UndoAsync();
         Assert.Equal(before.SemanticModel.Relationships.AsEnumerable(), document.SemanticModel.Relationships);
         Assert.Equal(before.VisualModel.VisualStates.AsEnumerable(), document.VisualModel.VisualStates);
         Assert.Equal(unaffected, Assert.Single(document.CaptureSnapshot().VisualModel.EnumerateConnectorRoutingRecords()));
-        await host.Host.RedoAsync();
+        await host.RedoAsync();
         Assert.Equal(after.VisualModel.VisualStates.AsEnumerable(), document.VisualModel.VisualStates);
         Assert.Equal(after.VisualModel.EnumerateConnectorRoutingRecords(), document.CaptureSnapshot().VisualModel.EnumerateConnectorRoutingRecords());
         await Commit(new DeleteBpmnSequenceFlowCommand(document.DocumentId, document.Revision, Id("unassigned-flow"), Visual("unassigned-flow"),
             Id(source), Id(target), Anchor(source), Anchor(target)));
         Assert.Equal(before.SemanticModel.Relationships.AsEnumerable(), document.SemanticModel.Relationships);
         Assert.Equal(unaffected, Assert.Single(document.CaptureSnapshot().VisualModel.EnumerateConnectorRoutingRecords()));
-        await host.Host.UndoAsync();
+        await host.UndoAsync();
 
         var expected = document.CaptureSnapshot();
-        var exported = await host.Host.ExportNativeDocumentAsync();
-        Assert.True(exported.Succeeded);
-        var imported = NativeDocumentSerializer.Import(exported.Payload.AsMemory(), composition.Configuration.ConnectorAnchorPolicyProvider);
+        var exported = NativeDocumentSerializer.Export(document.CaptureSnapshot());
+        var imported = NativeDocumentSerializer.Import(exported.AsMemory(), composition.Configuration.ConnectorAnchorPolicyProvider);
         Assert.True(imported.Succeeded);
-        await using var reopened = await HostHarness.CreateAsync(
-            await new BpmnModelerCompositionFactory(initialDocument: imported.Document!.CaptureSnapshot()).CreateAsync());
+        await using var reopened = await NativeSessionFixture.CreateAsync(
+            await NativeBpmnTestPipeline.CreateAsync(imported.Document!.CaptureSnapshot()));
         Assert.Equal(expected, reopened.Composition.Document.CaptureSnapshot());
-        Assert.Equal(exported.Payload.ToArray(), (await reopened.Host.ExportNativeDocumentAsync()).Payload.ToArray());
+        Assert.Equal(exported.ToArray(), NativeDocumentSerializer.Export(reopened.Composition.Document.CaptureSnapshot()).ToArray());
     }
 
     private static SemanticElementId Id(string name) => new("demo:pools:" + name);

@@ -1,5 +1,5 @@
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Contracts.Toolbox;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -42,7 +42,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
         Assert.True((await fixture.Session.UpdateEditorStateAsync(new EditorStateSnapshot(
             selection: [VisibilityFixture.B1], viewport: fixture.State.EditorState.Viewport))).Succeeded);
         await WaitForReadyAsync(fixture.Session);
-        var validation = Assert.IsType<ValidationSnapshot>(await fixture.Harness.Host.ValidateAsync());
+        var validation = fixture.Harness.Validate();
         var document = fixture.Document;
         var original = fixture.State;
         var processItems = VisibilityProcessItems(original.CurrentScene!);
@@ -67,7 +67,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
             Assert.Same(original.ProjectedGraph, current.ProjectedGraph);
             Assert.Same(original.LayoutResult, current.LayoutResult);
             Assert.Same(original.RoutingResult, current.RoutingResult);
-            Assert.Same(validation, fixture.Harness.Host.Operations().ValidationSnapshot);
+            Assert.Equal(validation.Issues.AsEnumerable(), fixture.Harness.Validate().Issues.AsEnumerable());
             Assert.NotNull(current.CurrentScene!.SpatialPresentationPlan);
             AssertSpatialGeometryUnchanged(plan!, current.CurrentScene.SpatialPresentationPlan!);
             Assert.Equal(visible, !current.CurrentScene.SpatialPresentationPlan!.ResizeTargets.IsEmpty);
@@ -343,15 +343,11 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
         internal static VisualStateId B2 { get; } = new("n101:visibility:b2:visual");
         internal static VisualStateId U1 { get; } = new("n101:visibility:u1:visual");
         internal static VisualStateId CrossFlow { get; } = new("n101:visibility:cross-flow:visual");
-        private readonly ToolboxSelectionState _toolboxSelection = new();
-        private readonly ToolboxPlacementController _placement;
 
-        private VisibilityFixture(PhaseM31BpmnPropertiesIntegrationTests.HostHarness harness)
+        private VisibilityFixture(NativeSessionFixture harness)
         {
             Harness = harness;
             var composition = harness.Composition;
-            _placement = new ToolboxPlacementController(composition.ToolboxPlacementCatalog,
-                _toolboxSelection, composition.DocumentCreationIdentityProvider, composition.SpatialEditPlanners);
             Controller = new Canvas2DInteractionController(Session,
                 connectionCreationCatalog: composition.AnchorConnectionCreationCatalog,
                 creationIdentityProvider: composition.DocumentCreationIdentityProvider,
@@ -359,7 +355,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
                 spatialEditPlanners: composition.SpatialEditPlanners);
         }
 
-        internal PhaseM31BpmnPropertiesIntegrationTests.HostHarness Harness { get; }
+        internal NativeSessionFixture Harness { get; }
         internal EditingSession Session => Harness.Session;
         internal EditingSessionState State => Session.CaptureState();
         internal DocumentSnapshot Document => Harness.Composition.Document.CaptureSnapshot();
@@ -367,7 +363,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
 
         internal static async Task<VisibilityFixture> CreateAsync()
         {
-            var fixture = new VisibilityFixture(await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync());
+            var fixture = new VisibilityFixture(await NativeSessionFixture.CreateAsync());
             await fixture.ExecuteAsync(state => new SetModelProfileAvailabilityCommand(
                 state.DocumentId, state.DocumentRevision,
                 [new ModelProfileAvailabilityChange(OrganizationalModelProfile.Id, true)]));
@@ -379,7 +375,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
                     poolId == PoolAId ? "A" : "B"));
             }
 
-            await BpmnModelerTestComposition.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
+            await NativeBpmnTestPipeline.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
                 () => fixture.Document, PoolAId, PoolBId);
             await PrepareRegionCapacitiesAsync(fixture.Session, 600d);
             foreach (var id in new[] { A1, A2, B1, B2, U1 })
@@ -509,11 +505,11 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
             var state = State;
             var region = state.CurrentScene!.SpatialPresentationPlan!.Regions.Single(item => item.ContainerSemanticElementId == poolId);
             var point = region.MapLocalToScene(center);
-            _toolboxSelection.Select(new ToolboxItemId($"bpmn:toolbox:{type}"));
-            var result = await _placement.TryPlaceAtCssPointAsync(Session, state.CurrentScene.ViewportTransform.TransformPoint(point));
-            Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
+            var result = await NativeSessionFixture.PlanAndExecutePlacementAsync(Session, Harness.Composition,
+                new ToolboxItemId($"bpmn:toolbox:{type}"), state.CurrentScene.ViewportTransform.TransformPoint(point));
+            Assert.True(result.Succeeded, Diagnostics(result.Diagnostics));
             await WaitForReadyAsync(Session);
-            var visual = Visual(Assert.IsType<VisualStateId>(result.CreatedVisualStateId));
+            var visual = Visual(Assert.IsType<VisualStateId>(result.Plan!.CreatedVisualStateId));
             var halfSize = new VectorD(visual.Size.Width / 2d, visual.Size.Height / 2d);
             Assert.Equal(center - halfSize, visual.Position);
             Assert.Equal(point - halfSize, Node(visual.Id).Bounds.TopLeft);

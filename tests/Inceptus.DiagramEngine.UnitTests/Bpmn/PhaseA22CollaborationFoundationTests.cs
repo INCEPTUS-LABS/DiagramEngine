@@ -1,5 +1,5 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Presentation;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -23,7 +23,7 @@ public sealed class PhaseA22CollaborationFoundationTests
     {
         var snapshot = PhaseA22PoolParticipantTests.Snapshot();
         var document = DocumentFactory.Create(snapshot).Document!;
-        var engine = BpmnModelerComposition.Create(document).Configuration.ProjectionEngine;
+        var engine = NativeBpmnTestPipeline.Create(document).Configuration.ProjectionEngine;
         var context = new ProcessScopePresentationContext(snapshot.SemanticModel.RootScopeId);
         var resolution = engine.ResolvePresentation(snapshot, context);
         Assert.True(resolution.Succeeded);

@@ -499,10 +499,10 @@ public sealed class PhaseN3ConnectorEndpointReconnectionIntegrationTests
             VisualPlacementMode.Pinned));
         AssertReconnectedBindingAndScene(harness);
 
-        await BpmnModelerTestComposition.SetRoutingTypeAsync(harness.Placement.Session,
+        await NativeBpmnTestPipeline.SetRoutingTypeAsync(harness.Placement.Session,
             harness.PrimaryVisual.Id, ConnectorRoutingType.Manual);
         var historyBeforeBends = harness.State.HistoryStatus;
-        var route = BpmnModelerTestComposition.SavedRoute(harness.Document, harness.PrimaryVisual.Id).Path.ToArray();
+        var route = NativeBpmnTestPipeline.SavedRoute(harness.Document, harness.PrimaryVisual.Id).Path.ToArray();
         var added = route.Take(1)
             .Append(new PointD((route[0].X + route[^1].X) / 2d, Math.Max(route[0].Y, route[^1].Y) + 60d))
             .Concat(route.Skip(1)).ToArray();
@@ -518,17 +518,17 @@ public sealed class PhaseN3ConnectorEndpointReconnectionIntegrationTests
         await harness.Placement.WaitForIdleAsync();
         AssertReconnectedBindingAndScene(harness);
         Assert.Equal(ConnectorRoutingType.Manual,
-            BpmnModelerTestComposition.SavedRoute(harness.Document, harness.PrimaryVisual.Id).RoutingType);
-        Assert.Equal(added, BpmnModelerTestComposition.SavedRoute(harness.Document, harness.PrimaryVisual.Id).Path);
+            NativeBpmnTestPipeline.SavedRoute(harness.Document, harness.PrimaryVisual.Id).RoutingType);
+        Assert.Equal(added, NativeBpmnTestPipeline.SavedRoute(harness.Document, harness.PrimaryVisual.Id).Path);
         Assert.True((await harness.Placement.Session.RedoAsync()).IsCommitted);
         await harness.Placement.WaitForIdleAsync();
         AssertReconnectedBindingAndScene(harness);
-        Assert.Equal(moved, BpmnModelerTestComposition.SavedRoute(harness.Document, harness.PrimaryVisual.Id).Path);
+        Assert.Equal(moved, NativeBpmnTestPipeline.SavedRoute(harness.Document, harness.PrimaryVisual.Id).Path);
 
         var deleted = moved.Where((_, index) => index != 1).ToArray();
         await ExecuteAuthoritativeAsync(harness, RouteCommand(harness, deleted));
         AssertReconnectedBindingAndScene(harness);
-        Assert.Equal(deleted, BpmnModelerTestComposition.SavedRoute(harness.Document, harness.PrimaryVisual.Id).Path);
+        Assert.Equal(deleted, NativeBpmnTestPipeline.SavedRoute(harness.Document, harness.PrimaryVisual.Id).Path);
         Assert.Empty(harness.PrimaryVisual.Route);
     }
 
@@ -1230,7 +1230,6 @@ public sealed class PhaseN3ConnectorEndpointReconnectionIntegrationTests
             PointD center)
         {
             var item = placement.Item(semanticTypeId);
-            Assert.True(placement.Selection.Select(item.ItemId));
             var state = placement.Session.CaptureState();
             Assert.True(
                 state.CurrentScene is Canvas2DScene,
@@ -1239,8 +1238,7 @@ public sealed class PhaseN3ConnectorEndpointReconnectionIntegrationTests
                 string.Join(Environment.NewLine, state.RuntimeDiagnostics.Select(item =>
                     $"{item.Code}: {item.Message}")));
             var cssPoint = state.CurrentScene!.ViewportTransform.TransformPoint(center);
-            var result = await placement.Controller.TryPlaceAtCssPointAsync(
-                placement.Session,
+            var result = await placement.PlaceAsync(item.ItemId,
                 cssPoint);
             Assert.True(result.IsCommitted);
             await placement.WaitForIdleAsync();

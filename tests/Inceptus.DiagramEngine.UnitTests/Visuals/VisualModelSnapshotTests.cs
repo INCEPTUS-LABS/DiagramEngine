@@ -95,6 +95,26 @@ public sealed class VisualModelSnapshotTests
     }
 
     [Fact]
+    public void LargeLookupPreservesExactObjectsAndRejectsOrdinalGapsAndEmptyModels()
+    {
+        var states = Enumerable.Range(0, 1000).Select(i => State($"visual:{i * 2:D4}", $"semantic:{i}")).Reverse().ToArray();
+        var snapshot = new VisualModelSnapshot(TestDocumentId, TestRevision, states);
+        foreach (var expected in states)
+        {
+            Assert.True(snapshot.TryGetVisualState(new(expected.Id.Value), out var found));
+            Assert.Same(expected, found);
+        }
+        foreach (var absent in new[] { "VISUAL:0000", "visual:0001", "visual:1999", "z:last" })
+        {
+            Assert.False(snapshot.TryGetVisualState(new(absent), out var found));
+            Assert.Null(found);
+        }
+        Assert.False(new VisualModelSnapshot(TestDocumentId, TestRevision).TryGetVisualState(new("absent"), out var empty));
+        Assert.Null(empty);
+        Assert.Throws<ArgumentNullException>(() => snapshot.TryGetVisualState(null!, out _));
+    }
+
+    [Fact]
     public void IndependentVisualStatesAndModelsUseDeepStructuralEquality()
     {
         var firstState = State(

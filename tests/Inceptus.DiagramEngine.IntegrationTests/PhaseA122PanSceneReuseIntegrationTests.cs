@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -290,7 +290,7 @@ public sealed class PhaseA122PanSceneReuseIntegrationTests
         var visual = test.Snapshot.VisualModel.VisualStates.Single(item => item.SemanticElementId == semanticId);
         if (bend)
         {
-            await BpmnModelerTestComposition.SetRoutingTypeAsync(test.Session, visual.Id, ConnectorRoutingType.Manual);
+            await NativeBpmnTestPipeline.SetRoutingTypeAsync(test.Session, visual.Id, ConnectorRoutingType.Manual);
             var edge = test.State.ProjectedGraph!.Edges.Single(item => item.Source.SemanticElementId == semanticId);
             var route = test.State.RoutingResult!.Routes.Single(item => item.ProjectedEdgeId == edge.Id).Path;
             await test.ExecuteAsync(new UpdateConnectionRouteCommand(test.Snapshot.DocumentId, test.Snapshot.Revision,
@@ -321,31 +321,31 @@ public sealed class PhaseA122PanSceneReuseIntegrationTests
         await test.Session.WaitForIdleAsync();
         var changed = test.Snapshot.VisualModel.VisualStates.Single(item => item.Id == visual.Id);
         var original = before.VisualModel.VisualStates.Single(item => item.Id == visual.Id);
-        var changedRoute = bend ? BpmnModelerTestComposition.SavedRoute(test.Snapshot, visual.Id) : null;
+        var changedRoute = bend ? NativeBpmnTestPipeline.SavedRoute(test.Snapshot, visual.Id) : null;
         if (bend)
         {
             Assert.Equal(original, changed);
-            Assert.NotEqual(BpmnModelerTestComposition.SavedRoute(before, visual.Id), changedRoute);
+            Assert.NotEqual(NativeBpmnTestPipeline.SavedRoute(before, visual.Id), changedRoute);
         }
         else Assert.NotEqual(original, changed);
         Assert.Equal(history + 1, test.State.HistoryStatus.EntryCount);
         Assert.True((await test.Session.UndoAsync()).IsCommitted);
         await test.Session.WaitForIdleAsync();
         if (bend)
-            Assert.Equal(BpmnModelerTestComposition.SavedRoute(before, visual.Id),
-                BpmnModelerTestComposition.SavedRoute(test.Snapshot, visual.Id));
+            Assert.Equal(NativeBpmnTestPipeline.SavedRoute(before, visual.Id),
+                NativeBpmnTestPipeline.SavedRoute(test.Snapshot, visual.Id));
         else Assert.Equal(original, test.Snapshot.VisualModel.VisualStates.Single(item => item.Id == visual.Id));
         Assert.True((await test.Session.RedoAsync()).IsCommitted);
         await test.Session.WaitForIdleAsync();
         Assert.Equal(changed, test.Snapshot.VisualModel.VisualStates.Single(item => item.Id == visual.Id));
-        if (bend) Assert.Equal(changedRoute, BpmnModelerTestComposition.SavedRoute(test.Snapshot, visual.Id));
+        if (bend) Assert.Equal(changedRoute, NativeBpmnTestPipeline.SavedRoute(test.Snapshot, visual.Id));
     }
 
     private static bool IsGuide(Canvas2DSceneItem item) =>
         item.Origin.StableSourceKey?.StartsWith("document-boundary:", StringComparison.Ordinal) == true;
 
-    internal sealed class Fixture(DocumentCanvasComposition composition, EditingSession session,
-        Canvas2DRenderer renderer, PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution execution,
+    internal sealed class Fixture(NativePipelineFixture composition, EditingSession session,
+        Canvas2DRenderer renderer, NativeRecordingRenderExecution execution,
         PipelineProbe pipeline, ContributionProbe[] contributions, EventProbe events) : IAsyncDisposable
     {
         internal EditingSession Session => session;
@@ -356,7 +356,7 @@ public sealed class PhaseA122PanSceneReuseIntegrationTests
         internal PipelineProbe Pipeline => pipeline;
         internal ContributionProbe[] Contributions => contributions;
         internal EventProbe Events => events;
-        internal PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution Execution => execution;
+        internal NativeRecordingRenderExecution Execution => execution;
 
         internal Canvas2DInteractionController CreateInteractionController() => new(session,
             connectionCreationCatalog: composition.AnchorConnectionCreationCatalog,
@@ -364,30 +364,38 @@ public sealed class PhaseA122PanSceneReuseIntegrationTests
             endpointReconnectionCatalog: composition.EndpointReconnectionCatalog,
             spatialEditPlanners: composition.SpatialEditPlanners);
 
-        internal async Task<VisualStateSnapshot> PlaceServiceTaskAsync(SemanticElementId poolId, PointD localCenter)
+        internal async Task<VisualStateSnapshot> PlaceAndSelectServiceTaskAsync(SemanticElementId poolId, PointD localCenter)
         {
             var region = State.CurrentScene!.SpatialPresentationPlan!.Regions.Single(item => item.ContainerSemanticElementId == poolId);
             var scenePoint = region.MapLocalToScene(localCenter);
             Assert.True(region.Bounds.Contains(scenePoint));
-            return await PlaceActivityAsync("service-task", scenePoint);
+            return await PlaceAndSelectActivityAsync("service-task", scenePoint);
         }
 
-        internal async Task<VisualStateSnapshot> PlaceActivityAsync(
+        internal async Task<VisualStateSnapshot> PlaceAndSelectActivityAsync(
             string toolboxName, PointD scenePoint, bool switchToRequestedType = true)
         {
-            var selection = new ToolboxSelectionState();
             // A2.1 places the family default; concrete markers are chosen through the domain command.
             var itemId = new ToolboxItemId($"bpmn:toolbox:{toolboxName}");
-            selection.Select(composition.ToolboxPlacementCatalog.TryGetRegistration(itemId, out _)
-                ? itemId : new ToolboxItemId("bpmn:toolbox:task"));
-            var placement = new ToolboxPlacementController(composition.ToolboxPlacementCatalog,
-                selection, composition.DocumentCreationIdentityProvider, composition.SpatialEditPlanners);
+            if (!composition.ToolboxPlacementCatalog.TryGetRegistration(itemId, out var registration))
+            {
+                itemId = new("bpmn:toolbox:task");
+                Assert.True(composition.ToolboxPlacementCatalog.TryGetRegistration(itemId, out registration));
+            }
             var css = State.CurrentScene!.ViewportTransform.TransformPoint(scenePoint);
-            await placement.UpdatePreviewAtCssPointAsync(session, css);
-            var result = await placement.TryPlaceAtCssPointAsync(session, css);
+            Assert.True(new Canvas2DPlacementEvaluator().TryEvaluate(State, Snapshot,
+                registration!.SupportsGrid ? session.GridSettings : null, composition.DocumentCreationIdentityProvider,
+                itemId, registration, css, out var evaluation, out var diagnostics),
+                string.Join("; ", diagnostics.Select(item => item.Message)));
+            var planned = Canvas2DPlacementPlanner.Plan(evaluation!, registration, composition.SpatialEditPlanners);
+            Assert.True(planned.Succeeded, string.Join("; ", planned.Diagnostics.Select(item => item.Message)));
+            var result = await session.ExecuteAsync(planned.Plan!.Command);
             Assert.True(result.IsCommitted, string.Join("; ", result.Diagnostics.Select(item => item.Message)));
             await session.WaitForIdleAsync();
-            var visual = Snapshot.VisualModel.VisualStates.Single(item => item.Id == result.CreatedVisualStateId);
+            var visual = Snapshot.VisualModel.VisualStates.Single(item => item.Id == planned.Plan.CreatedVisualStateId);
+            // Explicit native test precondition; public creation completion is tested separately.
+            Assert.True((await session.UpdateEditorStateAsync(new EditorStateSnapshot(
+                selection: [visual.Id], viewport: State.EditorState.Viewport))).Succeeded);
             if (switchToRequestedType)
             {
                 await SwitchActivityTypeAsync(visual, toolboxName);
@@ -441,7 +449,7 @@ public sealed class PhaseA122PanSceneReuseIntegrationTests
                 PoolA, State.ActiveScopeId, OrganizationalPoolCreationMode.AdoptEligibleUnassigned, "Operations"));
             await ExecuteAsync(new CreateOrganizationalPoolCommand(Snapshot.DocumentId, Snapshot.Revision,
                 PoolB, State.ActiveScopeId, OrganizationalPoolCreationMode.Empty, "Fulfillment"));
-            await BpmnModelerTestComposition.AssignSharedParticipantAsync(ExecuteAsync, () => Snapshot, PoolA, PoolB);
+            await NativeBpmnTestPipeline.AssignSharedParticipantAsync(ExecuteAsync, () => Snapshot, PoolA, PoolB);
             var regions = Snapshot.VisualModel.RoutingScopes!.Value.Single(scope => scope.ScopeId == State.ActiveScopeId).Geometry.Regions;
             var capacity = regions.Single(region => region.ContainerSemanticElementId == PoolA).ExpandedHeight;
             foreach (var region in regions.Where(region => region.ContainerSemanticElementId != PoolA && region.ExpandedHeight < capacity))
@@ -455,9 +463,9 @@ public sealed class PhaseA122PanSceneReuseIntegrationTests
                 VisualPlacementMode.Pinned, targetScopeId: State.ActiveScopeId));
         }
 
-        internal static async Task<Fixture> CreateAsync(DocumentCanvasComposition? suppliedComposition = null)
+        internal static async Task<Fixture> CreateAsync(NativePipelineFixture? suppliedComposition = null)
         {
-            var composition = suppliedComposition ?? await BpmnModelerTestComposition.CreateDemoAsync();
+            var composition = suppliedComposition ?? await NativeBpmnTestPipeline.CreateDemoAsync();
             var source = composition.Configuration;
             var eligibility = new OrganizationalElementEligibilityPolicy(BpmnSemanticTypes.IsFlowNode);
             var registrations = BpmnPluginRegistration.N100.SceneContributors.AddRange(
@@ -477,7 +485,7 @@ public sealed class PhaseA122PanSceneReuseIntegrationTests
                 connectorAnchorPolicyProvider: source.ConnectorAnchorPolicyProvider,
                 modelProfileCatalog: source.ModelProfileCatalog,
                 routingInputPreparer: source.RoutingInputPreparer);
-            var execution = new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution();
+            var execution = new NativeRecordingRenderExecution();
             var renderer = new Canvas2DRenderer(execution, new Canvas2DRendererConfiguration(fontResources:
                 [new Canvas2DFontResource("org.dejavu.DejaVuSans", "2.37", "DejaVu Sans", "fonts/DejaVuSans-2.37.ttf")], defaultFontFamily: "DejaVu Sans"));
             Assert.True((await renderer.InitializeAsync("a122", new Canvas2DSurfaceSize(1000, 700, 1))).Succeeded);

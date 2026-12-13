@@ -1,6 +1,6 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Diagnostics;
 using System.Text.Json;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Contracts.Canvas2D;
@@ -31,10 +31,8 @@ public sealed class PhaseA1216EdgeResizeIntegrationTests(ITestOutputHelper outpu
     public async Task ResizePreviewKeepsConnectedDiagramAndPersistentPipelineIdleUntilOneRelease(
         int nodeCount, Canvas2DSpatialResizeEdge edge)
     {
-        var source = await BpmnModelerTestComposition.CreateDemoAsync();
-        var composition = new DocumentCanvasComposition(CreateDocument(nodeCount), source.Configuration,
-            source.PropertiesSchemaCatalog, source.Counters, source.ToolboxPlacementCatalog,
-            spatialEditPlanners: source.SpatialEditPlanners);
+        var source = await NativeBpmnTestPipeline.CreateDemoAsync();
+        var composition = source with { Document = CreateDocument(nodeCount) };
         await using var test = await Fixture.CreateAsync(composition);
         await using var controller = test.CreateInteractionController();
         Assert.Equal(nodeCount, test.State.ProjectedGraph!.Nodes.Count(node => node.RegionEnvelope is null));

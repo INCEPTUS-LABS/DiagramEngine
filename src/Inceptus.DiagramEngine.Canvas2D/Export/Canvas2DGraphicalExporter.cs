@@ -1,3 +1,4 @@
+using Inceptus.DiagramEngine.Contracts.Publishing;
 using System.Collections.Immutable;
 using Inceptus.DiagramEngine.Canvas2D.Publishing;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
@@ -12,7 +13,7 @@ namespace Inceptus.DiagramEngine.Canvas2D.Export;
 /// Browser export service. Uses a private resource lifetime and canvas, never the editor renderer.
 /// Configured same-origin font/image assets are embedded; remote URLs and SVG image assets are rejected.
 /// </summary>
-public sealed class Canvas2DGraphicalExporter(IJSRuntime javascript, Canvas2DRendererConfiguration? configuration = null)
+internal sealed class Canvas2DGraphicalExporter(IJSRuntime javascript, Canvas2DRendererConfiguration? configuration = null)
 {
     private readonly IJSRuntime _javascript = javascript ?? throw new ArgumentNullException(nameof(javascript));
     private readonly Canvas2DRendererConfiguration _configuration = configuration ?? Canvas2DRendererConfiguration.Default;
@@ -31,6 +32,14 @@ public sealed class Canvas2DGraphicalExporter(IJSRuntime javascript, Canvas2DRen
 
     public async ValueTask<GraphicalExportResult> ExportAsync(PreparedGraphicalScene scene,
         GraphicalExportFormat format, CancellationToken cancellationToken = default)
+        => await ExportCoreAsync(scene, format, null, cancellationToken).ConfigureAwait(false);
+
+    internal ValueTask<GraphicalExportResult> ExportCapturedAsync(PreparedGraphicalScene scene, GraphicalExportFormat format,
+        Contracts.Hosting.FrozenPresentationResources resources, CancellationToken cancellationToken) =>
+        ExportCoreAsync(scene, format, resources, cancellationToken);
+
+    private async ValueTask<GraphicalExportResult> ExportCoreAsync(PreparedGraphicalScene scene,
+        GraphicalExportFormat format, Contracts.Hosting.FrozenPresentationResources? captured, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scene);
         if (!Enum.IsDefined(format)) return GraphicalExportResult.Failure("GRAPHICAL_EXPORT_FORMAT", "The requested graphical format is unsupported.");
@@ -50,20 +59,21 @@ public sealed class Canvas2DGraphicalExporter(IJSRuntime javascript, Canvas2DRen
             operation = await module.InvokeAsync<IJSObjectReference>("createGraphicalExport", cancellationToken).ConfigureAwait(false);
             var imageReferences = scene.Items.Where(i => i.Geometry.Kind == Canvas2DSceneGeometryKind.Image)
                 .Select(i => i.Geometry.Content!).Distinct(StringComparer.Ordinal).ToArray();
-            if (imageReferences.Any(reference => !_configuration.ImageResources.ContainsKey(reference)))
+            if (imageReferences.Any(reference => captured is null ? !_configuration.ImageResources.ContainsKey(reference) : !captured.Images.ContainsKey(reference)))
                 return GraphicalExportResult.Failure("GRAPHICAL_EXPORT_IMAGE", "The scene references an image without a configured export resource.");
             var families = scene.Items.Where(i => i.Geometry.Kind == Canvas2DSceneGeometryKind.Text)
                 .Select(i => i.Style.FontFamily ?? _configuration.DefaultFontFamily ?? "sans-serif").Distinct(StringComparer.Ordinal).ToArray();
             var fonts = _configuration.FontResources.Where(f => families.Contains(f.FontFamily, StringComparer.Ordinal) &&
                 f.FontWeight == 400 && f.FontStyle == Contracts.Text.TextFontStyle.Normal).ToArray();
-            var resources = await operation.InvokeAsync<ExportResourceData>("resources", cancellationToken,
+            var resources = captured is not null ? new ExportResourceData { Images = captured.Images.ToDictionary(), Fonts = captured.Fonts.ToDictionary() } :
+                await operation.InvokeAsync<ExportResourceData>("resources", cancellationToken,
                 imageReferences.Select(reference => new Canvas2DImageResourceData(reference, _configuration.ImageResources[reference])).ToArray(),
                 fonts.Select(font => new { font.FontFamily, font.SourceUri }).ToArray()).ConfigureAwait(false);
             var embedded = new GraphicalExportResources
             {
                 Images = resources.Images.ToImmutableDictionary(StringComparer.Ordinal),
                 Fonts = resources.Fonts.ToImmutableDictionary(StringComparer.Ordinal),
-                DefaultFontFamily = _configuration.DefaultFontFamily ?? "sans-serif",
+                DefaultFontFamily = captured?.DefaultFontFamily ?? _configuration.DefaultFontFamily ?? "sans-serif",
             };
             // Validate resource payloads once for both formats, including safe standalone SVG references.
             if (embedded.Images.Values.Any(uri => !SvgGraphicalExporter.ValidDataUri(uri, false)) ||

@@ -1,5 +1,4 @@
-global using Inceptus.DiagramEngine.UnitTests.TestSupport;
 global using Xunit;
-global using Inceptus.DocumentEngine.Tests;
-global using Inceptus.DiagramEngine.Blazor.Demo;
-global using Inceptus.DiagramEngine.Bpmn.Blazor;
+global using Inceptus.DiagramEngine.Demo.Demo;
+
+global using Inceptus.DiagramEngine.Tests.Support;

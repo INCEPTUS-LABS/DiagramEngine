@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -64,12 +64,11 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
             // A1.2.14 rejects an overlapping body before planning a persistent edit.
             // The other-domain case still exercises isolation for equal local geometry.
             var before = fixture.State;
-            fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:task"));
             var region = PlacementRegion(fixture, pool);
-            var rejected = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session,
+            var rejected = await fixture.PlaceAsync(new ToolboxItemId("bpmn:toolbox:task"),
                 fixture.Css(region.MapLocalToScene(center)));
-            Assert.False(rejected.IsCommitted);
-            Assert.Null(rejected.CreatedVisualStateId);
+            Assert.False(rejected.Succeeded);
+            Assert.Null(rejected.Plan);
             Assert.Contains(rejected.Diagnostics, diagnostic => diagnostic.Code == "TOOLBOX_PLACEMENT_BLOCKED");
             Assert.Same(beforeDocument, fixture.Document);
             Assert.Equal(before.HistoryStatus, fixture.State.HistoryStatus);
@@ -222,7 +221,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
     {
         internal static async Task<DragFixture> CreateRoutingIsolationAsync(bool cross = false, bool unassigned = false)
         {
-            var composition = await new BpmnModelerCompositionFactory().CreateAsync();
+            var composition = await NativeBpmnTestPipeline.CreateAsync();
             var attached = await EditingSession.AttachAsync(
                 composition.Document, await CreateRendererAsync(), composition.Configuration);
             Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
@@ -239,7 +238,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
             }
             var sourceId = new SemanticElementId("a1211:isolation:source");
             if (cross)
-                await BpmnModelerTestComposition.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
+                await NativeBpmnTestPipeline.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
                     () => fixture.Document, PoolAId, PoolBId);
             var targetId = new SemanticElementId("a1211:isolation:target");
             await fixture.ExecuteAsync(state => new CreateBpmnStartEventCommand(

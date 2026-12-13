@@ -50,6 +50,7 @@ public sealed partial class EditingSession
         EditingSessionGeneration generation,
         Canvas2DScene scene)
     {
+        if (_hostingOptions is not null) { await SuppressHostingSurfaceAsync(generation).ConfigureAwait(false); return; }
         await _rendererGate.WaitAsync().ConfigureAwait(false);
         try
         {

@@ -97,7 +97,10 @@ public sealed partial class Canvas2DSpatialEditPlannerCatalog
             throw new ArgumentException("Spatial planner registrations must be complete.", nameof(registrations));
         }
         _planners = copy.ToImmutableDictionary(static entry => entry.ProfileId, static entry => entry.Planner);
+        Registrations = copy.ToImmutableArray();
     }
+
+    public ImmutableArray<Canvas2DSpatialEditPlannerRegistration> Registrations { get; }
 
     public static Canvas2DSpatialEditPlannerCatalog Empty { get; } = new();
 

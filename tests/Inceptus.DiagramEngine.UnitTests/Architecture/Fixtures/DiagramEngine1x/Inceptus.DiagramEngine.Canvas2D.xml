@@ -1,0 +1,8 @@
+<!-- Historical 1.x dependency fixture; source baseline bb32ee4453b5533d09c897ebc248fd66cc549f09. -->
+<Project>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.JSInterop" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Contracts/Inceptus.DiagramEngine.Contracts.csproj" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Runtime/Inceptus.DiagramEngine.Runtime.csproj" />
+  </ItemGroup>
+</Project>

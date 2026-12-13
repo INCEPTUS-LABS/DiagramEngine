@@ -387,10 +387,10 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
         }
         var resultHit = hit;
         var connectorRouteContextAction = kind == InteractionKind.ContextMenu && permitsVisualActions
-            ? ResolveConnectorRouteContextAction(observed.CurrentScene, hit)
+            ? ResolveConnectorRouteContextAction(_session, observed.CurrentScene, hit)
             : null;
         var connectorAnchorContextAction = kind == InteractionKind.ContextMenu && permitsVisualActions
-            ? ResolveConnectorAnchorContextAction(observed, hit)
+            ? ResolveConnectorAnchorContextAction(_session, observed, hit)
             : null;
         var nodeLabelContextAction = kind == InteractionKind.ContextMenu && permitsVisualActions
             ? ResolveNodeLabelContextAction(observed.CurrentScene, hit)
@@ -781,9 +781,18 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
                          out nodeLabelOperation,
                          out resizeDirection))
             {
+                if (_hitTestService.HasCompetingNodeLabelHit(observed.CurrentScene, hitItem, documentPoint))
+                    return GestureUnavailableResult(Canvas2DInteractionDiagnosticCodes.InvalidGestureTarget,
+                        "More than one independent node label occupies this interaction point.", observed, hit);
                 specializedGestureKind = PersistentGestureKind.NodeLabelEdit;
                 targetItem = nodeLabelTarget;
                 nodeLabelNodeTarget = ownerNodeTarget;
+            }
+            else if (hitItem.Metadata.ContainsKey(Canvas2DNodeLabelGestureMetadata.InteractionCapable) ||
+                     hitItem.Metadata.ContainsKey(Canvas2DNodeLabelGestureMetadata.TargetLabelSceneObjectId))
+            {
+                return GestureUnavailableResult(Canvas2DInteractionDiagnosticCodes.InvalidGestureTarget,
+                    "The independent node label has no current, unambiguous owner.", observed, hit);
             }
             else if (TryResolveResizeTarget(
                     observed.CurrentScene,
@@ -3251,7 +3260,8 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
                     Canvas2DSceneOriginCategory.EditorState) == 0;
         }
 
-        return editorState.Selection.Length == 1 &&
+        return !HasBooleanMetadata(labelTarget, Canvas2DNodeLabelGestureMetadata.MoveOnly) &&
+            editorState.Selection.Length == 1 &&
             editorState.Selection.Contains(visualStateId) &&
             (hitItem.Origin.Categories & Canvas2DSceneOriginCategory.EditorState) != 0 &&
             hitItem.Origin.VisualStateId == visualStateId &&
@@ -3351,7 +3361,7 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
             hitItem.Origin.RelatedSceneObjectIds.Contains(targetId);
     }
 
-    private static Canvas2DNodeLabelContextAction? ResolveNodeLabelContextAction(
+    internal static Canvas2DNodeLabelContextAction? ResolveNodeLabelContextAction(
         Canvas2DScene scene,
         Canvas2DSceneHitTestResult? hit)
     {
@@ -3443,8 +3453,9 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
         item.Metadata.TryGetValue(Canvas2DConnectorAnchorMetadata.AnchorKind, out var anchorKind) &&
         anchorKind.Kind == PropertyValueKind.Integer;
 
-    private Canvas2DConnectorAnchorContextAction?
+    internal static Canvas2DConnectorAnchorContextAction?
         ResolveConnectorAnchorContextAction(
+            EditingSessionRuntime session,
             EditingSessionState observed,
             Canvas2DSceneHitTestResult? hitResult)
     {
@@ -3473,7 +3484,7 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
             }
 
             var visualStateId = anchorTarget.Origin.VisualStateId!;
-            if (!_session.TryCaptureAnchorPolicyForInteraction(
+            if (!session.TryCaptureAnchorPolicyForInteraction(
                 scene,
                 observed.Generation,
                 observed.EditorState,
@@ -3540,7 +3551,7 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
             return null;
         }
 
-        if (!_session.TryCaptureAnchorPolicyForInteraction(
+        if (!session.TryCaptureAnchorPolicyForInteraction(
             scene,
             observed.Generation,
             observed.EditorState,
@@ -4134,8 +4145,9 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
             Canvas2DResizeDirection.West;
     }
 
-    private Canvas2DConnectorRouteContextAction?
+    internal static Canvas2DConnectorRouteContextAction?
         ResolveConnectorRouteContextAction(
+            EditingSessionRuntime session,
             Canvas2DScene scene,
             Canvas2DSceneHitTestResult? hitResult)
     {
@@ -4177,7 +4189,7 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
             return null;
         }
         if (!HasBooleanMetadata(hitItem, Canvas2DRouteGestureMetadata.RouteEditable) &&
-            (!_session.TryCaptureDocumentSnapshot(out var routeDocument) || routeDocument.VisualModel.RoutingScopes is not null))
+            (!session.TryCaptureDocumentSnapshot(out var routeDocument) || routeDocument.VisualModel.RoutingScopes is not null))
             return null;
 
         var documentPath = Canvas2DConnectorPathMetadata.Resolve(hitItem)
@@ -4325,7 +4337,7 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
     private static bool IsEditableVisualPresentation(Canvas2DSceneItem item) =>
         item.IsVisible && item.Origin.VisualStateId is not null;
 
-    private static bool TryResolveBoundaryAttachmentContext(
+    internal static bool TryResolveBoundaryAttachmentContext(
         EditingSessionState state,
         Canvas2DSceneItem target,
         out ProjectedBoundaryAttachment? attachment,
@@ -4376,7 +4388,7 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
             node.GeometryInteractionPolicy ==
                 NodeGeometryInteractionPolicy.AttachedBoundaryMoveFixedSize);
 
-    private static IEnumerable<Canvas2DSceneItem> ResolveAttachedDependentTargets(
+    internal static IEnumerable<Canvas2DSceneItem> ResolveAttachedDependentTargets(
         EditingSessionState state,
         IEnumerable<Canvas2DSceneItem> ownerTargets)
     {
@@ -4908,7 +4920,7 @@ public sealed partial class Canvas2DInteractionController : IAsyncDisposable
         return requestedPoint;
     }
 
-    private static RectD ResolveMoveBoundaryBounds(
+    internal static RectD ResolveMoveBoundaryBounds(
         RectD nodeBounds,
         VisualStateSnapshot visualState)
     {

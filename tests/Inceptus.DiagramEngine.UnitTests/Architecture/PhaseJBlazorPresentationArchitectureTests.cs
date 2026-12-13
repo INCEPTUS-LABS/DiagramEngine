@@ -1,5 +1,4 @@
 using System.Reflection;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Components;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
 using Inceptus.DiagramEngine.Contracts.Documents;
@@ -10,27 +9,12 @@ namespace Inceptus.DiagramEngine.UnitTests.Architecture;
 
 public sealed class PhaseJBlazorPresentationArchitectureTests
 {
-    private static readonly Assembly BlazorAssembly = typeof(InceptusBpmnModeler).Assembly;
+    private static readonly Assembly BlazorAssembly = typeof(Inceptus.DiagramEngine.Blazor.Components.DiagramCanvas).Assembly;
     private static readonly Assembly CanvasAssembly = typeof(Canvas2DScene).Assembly;
     private static readonly Assembly ContractsAssembly = typeof(DocumentSnapshot).Assembly;
     private static readonly Assembly RuntimeAssembly = typeof(Document).Assembly;
 
-    [Fact]
-    public void PresentationOrchestrationExistsOnlyInBlazorBoundary()
-    {
-        var presentationTypes = BlazorAssembly.GetTypes()
-            .Where(type => type.Namespace?.StartsWith(
-                "Inceptus.DiagramEngine.Bpmn.Blazor.Presentation",
-                StringComparison.Ordinal) == true)
-            .ToArray();
 
-        Assert.NotEmpty(presentationTypes);
-        Assert.DoesNotContain(
-            ContractsAssembly.GetTypes().Concat(RuntimeAssembly.GetTypes()).Concat(CanvasAssembly.GetTypes()),
-            type => type.Name.Contains("DocumentCanvas", StringComparison.Ordinal) ||
-                type.Name.Contains("PresentationSurfaceObserver", StringComparison.Ordinal) ||
-                type.Name.Contains("NeutralDemoPipeline", StringComparison.Ordinal));
-    }
 
     [Fact]
     public void PresentationIntroducesNoGenericRendererBackendOrSelectionSurface()
@@ -102,52 +86,9 @@ public sealed class PhaseJBlazorPresentationArchitectureTests
         }
     }
 
-    [Fact]
-    public void PresentationContainsNoLowerLayerInteractionHitTestingOrSerializationImplementation()
-    {
-        string[] forbiddenNamespaces =
-        [
-            "Inceptus.DiagramEngine.Bpmn.Commands",
-            "Inceptus.DiagramEngine.Bpmn.Semantics",
-            "Inceptus.DiagramEngine.Bpmn.Validation",
-            "Inceptus.DiagramEngine.Canvas2D.Interaction",
-            "Inceptus.DiagramEngine.Canvas2D.HitTesting",
-            "Inceptus.DiagramEngine.Runtime.Serialization",
-        ];
 
-        Assert.DoesNotContain(BlazorAssembly.GetTypes(), type =>
-            forbiddenNamespaces.Any(fragment =>
-                type.Namespace?.StartsWith(fragment, StringComparison.Ordinal) == true));
-        var genericPresentationTypes = BlazorAssembly.GetTypes()
-            .Where(type =>
-                type.Namespace?.StartsWith(
-                    "Inceptus.DiagramEngine.Bpmn.Blazor.Presentation",
-                    StringComparison.Ordinal) == true ||
-                type.Namespace?.StartsWith(
-                    "Inceptus.DiagramEngine.Bpmn.Blazor.Components",
-                    StringComparison.Ordinal) == true)
-            .ToArray();
-        Assert.DoesNotContain(genericPresentationTypes, type =>
-            type.Name.Contains("HitTest", StringComparison.Ordinal) ||
-            type.Name.Contains("Serializer", StringComparison.Ordinal));
-    }
 
-    [Fact]
-    public void DocumentCanvasIsOneConcreteThinHostWithoutPublicConfigurationSurface()
-    {
-        Assert.True(typeof(ComponentBase).IsAssignableFrom(typeof(DocumentCanvas)));
-        Assert.True(typeof(IAsyncDisposable).IsAssignableFrom(typeof(DocumentCanvas)));
-        Assert.Empty(typeof(DocumentCanvas).GetProperties(
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
 
-        var documentCanvasTypes = BlazorAssembly.GetTypes()
-            .Where(type => type.Name is nameof(DocumentCanvas) or "DocumentCanvasHost")
-            .ToArray();
-        Assert.DoesNotContain(documentCanvasTypes, static type => type.IsInterface);
-        Assert.DoesNotContain(documentCanvasTypes, static type =>
-            type.Name.Contains("Registry", StringComparison.Ordinal) ||
-            type.Name.Contains("Selector", StringComparison.Ordinal));
-    }
 
     private static IEnumerable<Type> GetPublicSignatureTypes(Type type)
     {

@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Bpmn.Validation;
@@ -48,7 +48,7 @@ public sealed class PhaseN6BpmnTaskFamilyIntegrationTests
     public async Task DemoProjectsRoutesAndValidatesEverySpecializedTaskAsATask()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var snapshot = harness.Composition.Document.CaptureSnapshot();
         var graph = Assert.IsType<ProjectedGraph>(harness.State.ProjectedGraph);
         var expectedMarkers = new Dictionary<SemanticTypeId, int>
@@ -100,7 +100,7 @@ public sealed class PhaseN6BpmnTaskFamilyIntegrationTests
                 relationship.SourceId == elementId || relationship.TargetId == elementId);
         }
 
-        var validation = Assert.IsType<ValidationSnapshot>(await harness.Host.ValidateAsync());
+        var validation = Assert.IsType<ValidationSnapshot>(harness.Validate());
         Assert.Equal(13, validation.Issues.Length);
         Assert.DoesNotContain(validation.Issues, issue =>
             issue.Code == BpmnModelValidationCodes.EventBasedGatewayInvalidTarget ||
@@ -117,7 +117,7 @@ public sealed class PhaseN6BpmnTaskFamilyIntegrationTests
     public async Task ReceiveTaskMoveResizeUndoRedoPreservesTaskIdentityAndRoutingReadiness()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var before = harness.Composition.Document.CaptureSnapshot();
         var visual = Assert.Single(before.VisualModel.VisualStates, candidate =>
             candidate.Id == BpmnDemoPipeline.AwaitEventTaskVisualId);
@@ -151,12 +151,12 @@ public sealed class PhaseN6BpmnTaskFamilyIntegrationTests
         Assert.NotNull(harness.State.RoutingResult);
         Assert.NotNull(harness.State.CurrentScene);
 
-        await harness.Host.UndoAsync();
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
+        await harness.UndoAsync();
         var undone = harness.Composition.Document.CaptureSnapshot();
         AssertAuthoritativeStateEqual(before, undone);
-        await harness.Host.RedoAsync();
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
+        await harness.RedoAsync();
         Assert.Equal(BpmnSemanticTypes.ReceiveTask, harness.Composition.Document.SemanticModel
             .Elements.Single(element => element.Id == BpmnDemoPipeline.AwaitEventTaskId).TypeId);
     }
@@ -169,7 +169,7 @@ public sealed class PhaseN6BpmnTaskFamilyIntegrationTests
         SemanticTypeId typeId)
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var before = harness.Composition.Document.CaptureSnapshot();
         var incidentIds = before.SemanticModel.Relationships
             .Where(relationship =>
@@ -190,12 +190,12 @@ public sealed class PhaseN6BpmnTaskFamilyIntegrationTests
         Assert.DoesNotContain(after.SemanticModel.Relationships, relationship =>
             incidentIds.Contains(relationship.Id));
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         var restored = harness.Composition.Document.CaptureSnapshot();
         AssertAuthoritativeStateEqual(before, restored);
         Assert.Equal(typeId, harness.Composition.Document.SemanticModel.Elements.Single(
             element => element.Id == elementId).TypeId);
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.False(harness.Composition.Document.SemanticModel.TryGetElement(
             elementId,
             out _));

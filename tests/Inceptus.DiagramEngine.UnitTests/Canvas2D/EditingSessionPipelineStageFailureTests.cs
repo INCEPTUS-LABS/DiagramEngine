@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
 using Inceptus.DiagramEngine.Contracts.Canvas2D;

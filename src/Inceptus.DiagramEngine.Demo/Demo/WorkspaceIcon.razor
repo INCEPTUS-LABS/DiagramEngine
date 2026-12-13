@@ -1,0 +1,15 @@
+@using Microsoft.AspNetCore.Components
+@using Inceptus.DiagramEngine.Blazor
+@using Inceptus.DiagramEngine.Bpmn.Toolbox
+@if (Key is not null && DiagramEditorIcons.TryGetSvg(Key, out var svg))
+{
+    @((MarkupString)svg)
+}
+else if (Key is not null && Bpmn)
+{
+    <span class="bpmn-art">@((MarkupString)BpmnToolboxIcons.Render(Key))</span>
+}
+@code {
+    [Parameter] public string? Key { get; set; }
+    [Parameter] public bool Bpmn { get; set; }
+}

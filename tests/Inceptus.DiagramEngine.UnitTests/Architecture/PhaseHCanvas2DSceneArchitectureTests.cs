@@ -220,7 +220,7 @@ public sealed class PhaseHCanvas2DSceneArchitectureTests
         Assert.DoesNotContain(implementationSignatureTypes, type =>
             type.Assembly == RuntimeAssembly ||
             type.Namespace?.StartsWith("Inceptus.DiagramEngine.Bpmn", StringComparison.Ordinal) == true ||
-            type.Namespace?.StartsWith("Inceptus.DiagramEngine.Blazor", StringComparison.Ordinal) == true ||
+            type.Namespace?.StartsWith("Inceptus.DiagramEngine.Demo", StringComparison.Ordinal) == true ||
             type.Namespace?.StartsWith("System.Text.Json", StringComparison.Ordinal) == true ||
             IsBrowserOrDomType(type) ||
             type.Name.Contains("Renderer", StringComparison.OrdinalIgnoreCase));

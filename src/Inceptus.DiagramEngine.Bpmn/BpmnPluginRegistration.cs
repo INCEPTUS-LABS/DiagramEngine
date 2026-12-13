@@ -1167,7 +1167,10 @@ public sealed class BpmnPluginRegistration
             rule.SemanticTypeId == BpmnSemanticTypes.StartEvent || rule.SemanticTypeId == BpmnSemanticTypes.EndEvent
                 ? new ProjectionRuleRegistration(rule.RuleId, rule.SourceKind, rule.SemanticTypeId,
                     new BpmnNodeProjectionRule(rule.RuleId, requiresNameLabel: false,
-                        nameLabelPlacement: BpmnNodeLabelPlacementPolicy.OutsideBelow))
+                        nameLabelPlacement: BpmnNodeLabelPlacementPolicy.OutsideBelow,
+                        nameLabelInteractionPolicy: rule.SemanticTypeId == BpmnSemanticTypes.StartEvent
+                            ? NodeLabelInteractionPolicy.MoveAndResize
+                            : NodeLabelInteractionPolicy.Move))
                 : rule)];
         CommandHandlers = [.. CommandHandlers,
             Handler<UpdateBpmnElementDescriptionCommand>(UpdateBpmnElementDescriptionCommand.KnownTypeId,

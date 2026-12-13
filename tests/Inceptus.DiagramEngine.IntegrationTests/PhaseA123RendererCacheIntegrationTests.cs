@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
@@ -30,7 +30,7 @@ public sealed class PhaseA123RendererCacheIntegrationTests
             test.Snapshot.Revision, flow, "Automatic branch label"));
         var edgeVisual = test.Snapshot.VisualModel.VisualStates.Single(item => item.SemanticElementId == flow);
         if (change == "route")
-            await BpmnModelerTestComposition.SetRoutingTypeAsync(test.Session, edgeVisual.Id, ConnectorRoutingType.Manual);
+            await NativeBpmnTestPipeline.SetRoutingTypeAsync(test.Session, edgeVisual.Id, ConnectorRoutingType.Manual);
         if (change == "label-reset")
         {
             await test.ExecuteAsync(new MoveLabelCommand(test.Snapshot.DocumentId,

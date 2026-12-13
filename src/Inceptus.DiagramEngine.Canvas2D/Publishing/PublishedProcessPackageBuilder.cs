@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
 using Inceptus.DiagramEngine.Contracts.Canvas2D;
 using Inceptus.DiagramEngine.Contracts.Diagnostics;
@@ -58,6 +59,17 @@ public sealed record PublishedProcessPackageBuildResult
 /// </summary>
 public sealed class PublishedProcessPackageBuilder
 {
+    /// <summary>Content identity of the packaged execution runtime, independent of release metadata.</summary>
+    public static string RuntimeIdentity { get; } = "sha256:" + Convert.ToHexStringLower(
+        System.Security.Cryptography.SHA256.HashData(PublishedProcessStaticAssets.Read("inceptus.publish.js").AsSpan()));
+    public PublishedProcessPackageBuildResult Build(Contracts.Hosting.PresentationCapture capture,
+        ImmutableHashSet<SemanticElementId> includedContainerIds, PublishedInitialView? initialView = null)
+    {
+        ArgumentNullException.ThrowIfNull(capture);
+        var frozen = PresentationCaptureMaterializer.Materialize(capture);
+        using var scene = frozen.Scene;
+        return Build(frozen, includedContainerIds, initialView);
+    }
     public const string Format = "Inceptus.PublishedProcess";
     public const int FormatVersion = 1;
     public const int DefaultActivityDelayMs = 2000;
@@ -92,6 +104,16 @@ public sealed class PublishedProcessPackageBuilder
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Encoder = JavaScriptEncoder.Default,
         WriteIndented = true,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers = { static type =>
+            {
+                if (type.Type != typeof(PublishedProcessSnapshot)) return;
+                foreach (var property in type.Properties)
+                    if (property.Name is "initialView" or "execution")
+                        property.ShouldSerialize = static (_, value) => value is not null;
+            } },
+        },
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
@@ -99,24 +121,11 @@ public sealed class PublishedProcessPackageBuilder
     private readonly IPublishedNodeDataMapper _nodeDataMapper;
     private readonly PublishedProcessStaticAssets _assets;
 
-    public PublishedProcessPackageBuilder(
-        IPublishedTokenRoleClassifier tokenRoleClassifier)
-        : this(
-            tokenRoleClassifier,
-            EmptyPublishedNodeDataMapper.Instance,
-            PublishedProcessStaticAssets.LoadEmbedded())
-    {
-    }
-
-    public PublishedProcessPackageBuilder(
-        IPublishedTokenRoleClassifier tokenRoleClassifier,
-        IPublishedNodeDataMapper nodeDataMapper)
-        : this(
-            tokenRoleClassifier,
-            nodeDataMapper,
-            PublishedProcessStaticAssets.LoadEmbedded())
-    {
-    }
+    public PublishedProcessPackageBuilder(IPublishedTokenRoleClassifier tokenRoleClassifier,
+        PublishedShellAssets shell, IPublishedNodeDataMapper? nodeDataMapper = null)
+        : this(tokenRoleClassifier, nodeDataMapper ?? EmptyPublishedNodeDataMapper.Instance,
+            PublishedProcessStaticAssets.LoadEmbedded(shell))
+    { }
 
     internal PublishedProcessPackageBuilder(
         IPublishedTokenRoleClassifier tokenRoleClassifier,
@@ -138,18 +147,18 @@ public sealed class PublishedProcessPackageBuilder
         _assets = assets;
     }
 
-    public PublishedProcessPackageBuildResult Build(
+    internal PublishedProcessPackageBuildResult Build(
         EditingSessionPresentationCapture capture) => Build(capture, ImmutableHashSet<SemanticElementId>.Empty);
 
     /// <summary>
     /// Includes frozen graphics for the requested projected region containers. The caller owns
     /// domain policy; containers remain presentation-only and do not enter the token graph.
     /// </summary>
-    public PublishedProcessPackageBuildResult Build(
+    internal PublishedProcessPackageBuildResult Build(
         EditingSessionPresentationCapture capture,
         ImmutableHashSet<SemanticElementId> includedContainerIds) => Build(capture, includedContainerIds, null);
 
-    public PublishedProcessPackageBuildResult Build(
+    internal PublishedProcessPackageBuildResult Build(
         EditingSessionPresentationCapture capture,
         ImmutableHashSet<SemanticElementId> includedContainerIds,
         PublishedInitialView? initialView)
@@ -917,13 +926,10 @@ internal sealed record PublishedProcessStaticAssets(
     private const string ResourcePrefix =
         "Inceptus.DiagramEngine.Canvas2D.Publishing.";
 
-    internal static PublishedProcessStaticAssets LoadEmbedded() =>
-        new(
-            Read("index.html"),
-            Read("inceptus.publish.js"),
-            Read("styles.css"));
+    internal static PublishedProcessStaticAssets LoadEmbedded(PublishedShellAssets shell) =>
+        new(shell.IndexHtml, Read("inceptus.publish.js"), shell.StylesCss);
 
-    private static ImmutableArray<byte> Read(string name)
+    internal static ImmutableArray<byte> Read(string name)
     {
         using var stream = typeof(PublishedProcessStaticAssets).Assembly
             .GetManifestResourceStream(ResourcePrefix + name) ??

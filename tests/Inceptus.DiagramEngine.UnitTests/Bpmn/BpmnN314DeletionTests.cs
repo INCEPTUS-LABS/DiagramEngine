@@ -1,6 +1,6 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Concurrent;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -31,7 +31,7 @@ public sealed class BpmnN314DeletionTests
         string elementIdValue,
         string visualStateIdValue)
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var before = composition.Document.CaptureSnapshot();
         var elementId = new SemanticElementId(elementIdValue);
         var visualStateId = new VisualStateId(visualStateIdValue);
@@ -114,7 +114,7 @@ public sealed class BpmnN314DeletionTests
     [Fact]
     public async Task DeleteConnectionCommitsOnceAndPreservesBothEndpointAnchors()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var before = composition.Document.CaptureSnapshot();
         var command = ConnectionDeletion(before, BpmnDemoPipeline.ThirdSequenceFlowId,
             BpmnDemoPipeline.ThirdSequenceFlowVisualId);
@@ -151,7 +151,7 @@ public sealed class BpmnN314DeletionTests
     [Fact]
     public async Task DeleteFlowNodeCascadesIncomingOutgoingAndPreservesOppositeAnchors()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var before = composition.Document.CaptureSnapshot();
         var incident = before.SemanticModel.Relationships.Where(relationship =>
                 relationship.SourceId == BpmnDemoPipeline.TaskId ||
@@ -217,7 +217,7 @@ public sealed class BpmnN314DeletionTests
     [Fact]
     public async Task DeleteTaskFreesSurvivingAnchorsForExactN2Reuse()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var before = composition.Document.CaptureSnapshot();
         var incoming = AssertVisual(before, BpmnDemoPipeline.FirstSequenceFlowVisualId);
         var outgoing = AssertVisual(before, BpmnDemoPipeline.SecondSequenceFlowVisualId);
@@ -273,7 +273,7 @@ public sealed class BpmnN314DeletionTests
     [Fact]
     public async Task GatewayCascadeRemovesThreeIncidentFlowsInOneHistoryUnit()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var before = composition.Document.CaptureSnapshot();
         var incidentIds = before.SemanticModel.Relationships
             .Where(relationship =>
@@ -330,7 +330,7 @@ public sealed class BpmnN314DeletionTests
     [Fact]
     public async Task ConnectionAndNodeUndoRedoRestoreExactPersistentSnapshots()
     {
-        var connectionComposition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var connectionComposition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var connectionBefore = connectionComposition.Document.CaptureSnapshot();
         var connectionHistory = new HistoryManager(connectionComposition.Document);
         var connectionProcessor = Processor(connectionComposition);
@@ -351,7 +351,7 @@ public sealed class BpmnN314DeletionTests
             connectionDeleted,
             connectionComposition.Document.CaptureSnapshot());
 
-        var nodeComposition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var nodeComposition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var nodeBefore = nodeComposition.Document.CaptureSnapshot();
         var nodeHistory = new HistoryManager(nodeComposition.Document);
         var nodeProcessor = Processor(nodeComposition);
@@ -377,7 +377,7 @@ public sealed class BpmnN314DeletionTests
     [Fact]
     public async Task GenericFactoryRejectsMismatchedConnectionVisual()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var document = composition.Document.CaptureSnapshot();
         var catalog = composition.DeletionCatalog;
         var request = new DiagramDeletionRequest(
@@ -393,7 +393,7 @@ public sealed class BpmnN314DeletionTests
     [Fact]
     public async Task MissingOrStaleDeletionTargetsAreRejectedWithoutMutation()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var before = composition.Document.CaptureSnapshot();
         var processor = Processor(composition);
         var valid = ConnectionDeletion(
@@ -492,7 +492,7 @@ public sealed class BpmnN314DeletionTests
     }
 
     private static CommandProcessor Processor(
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         params IDocumentChangedSubscriber[] subscribers) =>
         Processor(composition.Configuration.ConnectorAnchorPolicyProvider, subscribers);
 

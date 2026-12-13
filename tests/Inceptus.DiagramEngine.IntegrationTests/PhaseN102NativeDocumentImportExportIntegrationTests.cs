@@ -1,8 +1,8 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
@@ -194,9 +194,9 @@ public sealed class PhaseN102NativeDocumentImportExportIntegrationTests
     [Fact]
     public async Task NativeIoExcludesTransientSessionStateAndLeavesTheAttachedSessionAndHistoryUntouched()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = await CreateRendererAsync();
-        var document = await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document,
+        var document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document,
             composition.Configuration, renderer);
         var attachment = await EditingSession.AttachAsync(
             document,
@@ -317,7 +317,7 @@ public sealed class PhaseN102NativeDocumentImportExportIntegrationTests
         Assert.Same(authoritative, document.CaptureSnapshot());
     }
 
-    private static async Task<Document> CreateCompleteDocumentAsync()
+    internal static async Task<Document> CreateCompleteDocumentAsync()
     {
         var sourceTask = WithAdditionalProperties(
             BpmnSemanticFactory.CreateTask(
@@ -540,7 +540,7 @@ public sealed class PhaseN102NativeDocumentImportExportIntegrationTests
 
         var source = new DocumentSnapshot(semanticModel, visualModel, metadata);
         var document = RequireSuccess(DocumentReconstructor.Reconstruct(source, ConnectorAnchorPolicies()));
-        var composition = BpmnModelerComposition.Create(document);
+        var composition = NativeBpmnTestPipeline.Create(document);
         await using var renderer = await CreateRendererAsync();
         var flowVisualId = new VisualStateId("inceptus:n10.2:visual:flow");
         var prepared = await new ConnectorRoutingStatePreparer(composition.Configuration, renderer).PrepareAsync(
@@ -587,7 +587,7 @@ public sealed class PhaseN102NativeDocumentImportExportIntegrationTests
     private static async ValueTask<Canvas2DRenderer> CreateRendererAsync()
     {
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [

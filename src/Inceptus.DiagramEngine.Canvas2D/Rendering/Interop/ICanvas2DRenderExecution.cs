@@ -7,6 +7,9 @@ namespace Inceptus.DiagramEngine.Canvas2D.Rendering.Interop;
 /// </summary>
 internal interface ICanvas2DRenderExecution : IAsyncDisposable
 {
+    ValueTask<Contracts.Hosting.FrozenPresentationResources> CaptureResourcesAsync(
+        ImmutableSortedDictionary<string, string> images, ImmutableArray<Canvas2DFontResource> fonts,
+        CancellationToken cancellationToken) => throw new NotSupportedException("Capture resources are unavailable.");
     ValueTask<Canvas2DInteropOperationResult> InitializeAsync(
         string canvasElementId,
         Canvas2DSurfaceSize surfaceSize,

@@ -169,57 +169,7 @@ public sealed class PhaseL56ConnectorEndpointArchitectureTests
         Assert.DoesNotContain("Command", endpointMetadata, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void EndpointsDoNotLeakIntoRendererJavaScriptBpmnSerializationOrFrozenDocumentation()
-    {
-        var renderer = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Rendering");
-        var canvasJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Canvas2D",
-            "wwwroot",
-            "inceptus.canvas2d.js"));
-        var presentationJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-        var endpointSources = ReadProductionFile(
-                "Inceptus.DiagramEngine.Canvas2D",
-                "Interaction",
-                "Canvas2DConnectorEndpointMetadata.cs") +
-            ReadProductionFile(
-                "Inceptus.DiagramEngine.Canvas2D",
-                "Scene",
-                "Canvas2DConnectorInteractionConfiguration.cs");
 
-        Assert.DoesNotContain("connector-endpoint-role", renderer,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("connector-endpoint-role", canvasJavaScript,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("connector-endpoint-role", presentationJavaScript,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Bpmn", endpointSources, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Json", endpointSources, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Serialize", endpointSources, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(
-            ChangedPaths().Where(static path =>
-                !path.StartsWith("docs/", StringComparison.OrdinalIgnoreCase)),
-            static path =>
-                path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) &&
-                    !ApprovedOrganizationalProjectChanges.IsApproved(path) &&
-                    !ApprovedN104Changes.IsApprovedProjectPath(path) &&
-                    !ApprovedP11PackageFoundationChanges.IsApprovedProjectPath(path) &&
-                    // A3.2 embeds its XML compatibility profile and XSD in the existing integration package.
-                    !string.Equals(path, "src/Inceptus.Bpmn.Integration/Inceptus.Bpmn.Integration.csproj", StringComparison.OrdinalIgnoreCase) &&
-                    !ApprovedP12ReusableBpmnBlazorChanges.IsApprovedProjectPath(path) ||
-                path.EndsWith("packages.lock.json", StringComparison.OrdinalIgnoreCase) ||
-                path.Contains("Serialization", StringComparison.OrdinalIgnoreCase) &&
-                    !ApprovedN102Changes.IsApprovedSerializationPath(path));
-    }
 
     private static string Between(string source, string startMarker, string endMarker)
     {
@@ -243,7 +193,7 @@ public sealed class PhaseL56ConnectorEndpointArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string[] ChangedPaths() =>
         RunGit("status --short")

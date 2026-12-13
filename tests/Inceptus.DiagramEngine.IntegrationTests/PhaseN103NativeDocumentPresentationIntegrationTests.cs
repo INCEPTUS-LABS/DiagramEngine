@@ -1,6 +1,6 @@
 using Inceptus.DiagramEngine.Contracts.Visuals;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
+using Inceptus.DiagramEngine.Contracts.Hosting;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
 using Inceptus.DiagramEngine.Contracts.Commands;
@@ -24,133 +24,74 @@ public sealed partial class PhaseN103NativeDocumentPresentationIntegrationTests
         new("inceptus:n10.3:organization:pool:b");
 
     [Fact]
-    public async Task OrganizationalAndScopeDocumentOpensThroughFreshHostSessionsRepeatedly()
+    public async Task OrganizationalAndScopeDocumentReattachesWithExactNativeStateAndFreshAttachment()
     {
-        var (source, unassignedElementId) = await CreateSourceDocumentAsync();
+        var (source, unassigned) = await CreateSourceDocumentAsync();
         var expected = source.CaptureSnapshot();
-        var payload = NativeDocumentSerializer.Export(source);
-        var replacementExecutions = new Queue<
-            PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution>(
-        [
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
-        ]);
-        await using var host = new DocumentCanvasHost(
-            BpmnModelerTestComposition.DemoFactory,
-            CreateRenderer(
-                new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution()),
-            new FixedSurfaceObserverFactory(new Canvas2DSurfaceSize(1600d, 1000d, 1d)),
-            replacementRendererFactory: () => CreateRenderer(
-                replacementExecutions.Dequeue()));
-        await host.InitializeAsync(
-            "phase-n103-canvas-a",
-            "phase-n103-canvas-b",
-            "phase-n103-container");
-
-        var firstImport = await host.ImportNativeDocumentAsync(payload.AsMemory());
-
-        Assert.True(firstImport.Succeeded, Diagnostics(firstImport.Diagnostics));
-        var firstSession = Session(host);
-        Assert.True(firstSession.TryCaptureDocumentSnapshot(out var firstDocument));
-        Assert.Equal(expected, firstDocument);
-        var firstState = firstSession.CaptureState();
-        Assert.Equal(expected.Revision, firstState.DocumentRevision);
-        Assert.Equal(expected.SemanticModel.RootScopeId, firstState.ActiveScopeId);
-        Assert.Equal(0, firstState.HistoryStatus.EntryCount);
-        Assert.Equal(EditingSessionStatus.Ready, firstState.Status);
-        Assert.NotNull(firstState.CurrentScene);
-        Assert.NotEmpty(firstDocument.SemanticModel.ProfileAssignments);
-        Assert.Equal(2, firstDocument.VisualModel.ProfileElementPresentations.Length);
-        Assert.Equal(
-            2,
-            OrganizationalSemantics.GetOrderedPoolsInScope(
-                firstDocument,
-                firstDocument.SemanticModel.RootScopeId).Length);
-        Assert.DoesNotContain(firstDocument.SemanticModel.ProfileAssignments, assignment =>
-            assignment.SemanticElementId == unassignedElementId);
-        Assert.Contains(firstDocument.SemanticModel.Elements, element =>
-            element.Id == unassignedElementId);
-        Assert.NotEmpty(firstDocument.SemanticModel.NestedScopes);
-
-        var nestedScope = firstDocument.SemanticModel.NestedScopes.Single(scope =>
-            scope.ParentScopeId == firstDocument.SemanticModel.RootScopeId);
-        Assert.True((await firstSession.NavigateToScopeAsync(nestedScope.Id)).Succeeded);
-        await firstSession.WaitForIdleAsync();
-        var nestedVisual = firstSession.CaptureState().CurrentScene!.Items
-            .Select(static item => item.Origin.VisualStateId)
-            .First(static id => id is not null)!;
-        Assert.True((await firstSession.UpdateEditorStateAsync(new EditorStateSnapshot(
-            selection: [nestedVisual],
-            activeToolId: "test:n10.3:transient-tool",
-            viewport: new ViewportSnapshot(1.3d, new VectorD(29d, -17d)))))
-            .Succeeded);
-        Assert.True((await firstSession.UpdateModelProfileViewStateAsync(
-            firstSession.CaptureState().ModelProfileViewState.WithPreferredVisibility(
-                OrganizationalModelProfile.Id,
-                isVisible: false))).Succeeded);
-        var pool = OrganizationalSemantics.GetOrderedPoolsInScope(
-            firstDocument,
-            firstDocument.SemanticModel.RootScopeId)[0];
-        Assert.True((await firstSession.UpdateModelProfileElementViewStateAsync(
-            firstSession.CaptureState().ModelProfileElementViewState.WithCollapsed(
-                OrganizationalModelProfile.Id,
-                pool.Id,
-                isCollapsed: true))).Succeeded);
-        await firstSession.WaitForIdleAsync();
-        Assert.NotNull(await host.ValidateAsync());
-        var transient = firstSession.CaptureState();
-        Assert.Equal(nestedScope.Id, transient.ActiveScopeId);
-        Assert.False(transient.ModelProfileViewState.IsPreferredVisible(
-            OrganizationalModelProfile.Id));
-        Assert.True(transient.ModelProfileElementViewState.IsCollapsed(
-            OrganizationalModelProfile.Id,
-            pool.Id));
-        Assert.NotNull(host.Operations().ValidationSnapshot);
-
-        var secondImport = await host.ImportNativeDocumentAsync(payload.AsMemory());
-
-        Assert.True(secondImport.Succeeded, Diagnostics(secondImport.Diagnostics));
-        var secondSession = Session(host);
-        Assert.NotSame(firstSession, secondSession);
-        Assert.True(firstSession.CaptureState().IsClosed);
-        Assert.True(secondSession.TryCaptureDocumentSnapshot(out var secondDocument));
-        Assert.Equal(expected, secondDocument);
-        var fresh = secondSession.CaptureState();
-        Assert.Equal(expected.Revision, fresh.DocumentRevision);
-        Assert.Equal(expected.SemanticModel.RootScopeId, fresh.ActiveScopeId);
+        var bytes = NativeDocumentSerializer.Export(source);
+        await using var fixture = await PublicSessionIntegrationFixture.CreateAsync(expected);
+        var owner = fixture.Owner;
+        var first = fixture.Guard;
+        var model = fixture.Document.SemanticModel;
+        Assert.NotEmpty(model.ProfileAssignments);
+        Assert.Equal(2, fixture.Document.VisualModel.ProfileElementPresentations.Length);
+        Assert.Equal(2, OrganizationalSemantics.GetOrderedPoolsInScope(fixture.Document, model.RootScopeId).Length);
+        Assert.DoesNotContain(model.ProfileAssignments, a => a.SemanticElementId == unassigned);
+        Assert.Contains(model.Elements, e => e.Id == unassigned);
+        var pool = OrganizationalSemantics.GetOrderedPoolsInScope(fixture.Document, model.RootScopeId)[0];
+        var choices = fixture.State.ProfileView.Value.Value.Choices;
+        Assert.Equal(OperationStatus.Succeeded, (await fixture.Session.Presentation.SetProfileVisibilityAsync(choices with
+        { Expanded = choices.Expanded.SetItem(new(OrganizationalModelProfile.Id, pool.Id), false) }, fixture.View)).Status);
+        Assert.Equal(OperationStatus.Succeeded, (await fixture.Session.Presentation.SetProfileVisibilityAsync(new(
+            choices.Visibility.SetItem(OrganizationalModelProfile.Id, false),
+            System.Collections.Immutable.ImmutableDictionary<ModelProfileElementViewStateKey, bool>.Empty), fixture.View)).Status);
+        var nested = model.NestedScopes.Single(scope => scope.ParentScopeId == model.RootScopeId);
+        Assert.Equal(OperationStatus.Succeeded, (await fixture.Session.Navigation.NavigateAsync(new NavigationIntent.OpenScope(nested.Id), fixture.View)).Status);
+        await fixture.IdleAsync();
+        var visual = owner.CaptureState().CurrentScene!.Items.Select(i => i.Origin.VisualStateId).First(id => id is not null)!;
+        Assert.Equal(OperationStatus.Succeeded, (await fixture.Session.Selection.SetAsync(new(SelectionMode.Replace, [fixture.Target(visual)]), fixture.View)).Status);
+        Assert.Equal(OperationStatus.Succeeded, (await fixture.Session.Viewport.ApplyAsync(new ViewportIntent.Set(new(1.3, new(29, -17))), fixture.View)).Status);
+        Assert.Equal(OperationStatus.Succeeded, (await fixture.Session.Documents.ValidateAsync(fixture.Guard)).Status);
+        Assert.True(fixture.State.Validation.IsAvailable);
+        Assert.True(owner.CaptureState().ModelProfileElementViewState.IsCollapsed(OrganizationalModelProfile.Id, pool.Id));
+        await fixture.ReplaceAsync(expected);
+        Assert.Same(owner, fixture.Owner);
+        Assert.NotEqual(first.AttachmentId, fixture.Guard.AttachmentId);
+        Assert.Equal(expected, fixture.Document);
+        var fresh = owner.CaptureState();
+        Assert.Equal(model.RootScopeId, fresh.ActiveScopeId);
         Assert.Equal(0, fresh.HistoryStatus.EntryCount);
         Assert.False(fresh.HistoryStatus.CanUndo);
         Assert.False(fresh.HistoryStatus.CanRedo);
         Assert.Empty(fresh.EditorState.Selection);
         Assert.Null(fresh.EditorState.SemanticSceneSelection);
         Assert.Null(fresh.EditorState.ActiveGesture);
-        Assert.Equal(ViewportSnapshot.Default.Zoom, fresh.EditorState.Viewport.Zoom);
-        Assert.Equal(ViewportSnapshot.Default.Pan, fresh.EditorState.Viewport.Pan);
+        Assert.Equal(1d, fresh.EditorState.Viewport.Zoom);
+        Assert.Equal(default, fresh.EditorState.Viewport.Pan);
+        // The new attachment starts with the configured initial profile view.
         Assert.Equal(ModelProfileViewStateSnapshot.Empty, fresh.ModelProfileViewState);
-        Assert.Equal(
-            ModelProfileElementViewStateSnapshot.Empty,
-            fresh.ModelProfileElementViewState);
-        Assert.Null(host.Operations().ValidationSnapshot);
+        Assert.Equal(ModelProfileElementViewStateSnapshot.Empty, fresh.ModelProfileElementViewState);
+        Assert.False(fixture.State.Validation.IsAvailable);
         Assert.Equal(EditingSessionStatus.Ready, fresh.Status);
         Assert.NotNull(fresh.CurrentScene);
-        var reexport = await host.ExportNativeDocumentAsync();
-        Assert.True(reexport.Succeeded, Diagnostics(reexport.Diagnostics));
-        Assert.True(payload.AsSpan().SequenceEqual(reexport.Payload.AsSpan()));
-        Assert.Empty(replacementExecutions);
+        var save = await fixture.Session.Documents.CaptureNativeSaveAsync(fixture.Guard);
+        Assert.Equal(OperationStatus.Succeeded, save.Status);
+        Assert.Equal(bytes.AsEnumerable(), save.Value.Value.Bytes.AsEnumerable());
+        fixture.Session.Documents.ReleaseSaveCheckpoint(save.Value.Value.Checkpoint);
     }
 
     private static async ValueTask<(Document Document, SemanticElementId UnassignedElementId)>
         CreateSourceDocumentAsync()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var document = composition.Document;
         var renderer = CreateRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution());
+            new NativeRecordingRenderExecution());
         var initialization = await renderer.InitializeAsync(
             "phase-n103-source",
             new Canvas2DSurfaceSize(1600d, 1000d, 1d));
         Assert.True(initialization.Succeeded, Diagnostics(initialization.Diagnostics));
-        document = await BpmnModelerTestComposition.PrepareFreshDocumentAsync(document, composition.Configuration, renderer);
+        document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(document, composition.Configuration, renderer);
         var attachment = await EditingSession.AttachAsync(
             document,
             renderer,
@@ -185,7 +126,7 @@ public sealed partial class PhaseN103NativeDocumentPresentationIntegrationTests
                 rootScopeId,
                 OrganizationalPoolCreationMode.Empty,
                 "Fulfilment"));
-        await BpmnModelerTestComposition.AssignSharedParticipantAsync(async command => await ExecuteCommittedAsync(session, command),
+        await NativeBpmnTestPipeline.AssignSharedParticipantAsync(async command => await ExecuteCommittedAsync(session, command),
             document.CaptureSnapshot, PoolAId, PoolBId);
         var independentId = new SemanticElementId("native:presentation:independent");
         await ExecuteCommittedAsync(session, new Inceptus.DiagramEngine.Bpmn.Commands.CreateBpmnTaskCommand(document.DocumentId, document.Revision,
@@ -236,7 +177,7 @@ public sealed partial class PhaseN103NativeDocumentPresentationIntegrationTests
     }
 
     private static Canvas2DRenderer CreateRenderer(
-        PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution execution) =>
+        NativeRecordingRenderExecution execution) =>
         new(
             execution,
             new Canvas2DRendererConfiguration(
@@ -250,14 +191,6 @@ public sealed partial class PhaseN103NativeDocumentPresentationIntegrationTests
                 ],
                 defaultFontFamily: "DejaVu Sans"));
 
-    private static EditingSession Session(DocumentCanvasHost host) =>
-        Assert.IsType<EditingSession>(typeof(DocumentCanvasHost)
-            .GetField(
-                "_session",
-                System.Reflection.BindingFlags.NonPublic |
-                System.Reflection.BindingFlags.Instance)!
-            .GetValue(host));
-
     private static string Diagnostics(
         IEnumerable<Inceptus.DiagramEngine.Contracts.Diagnostics.Diagnostic> diagnostics) =>
         string.Join(
@@ -265,30 +198,4 @@ public sealed partial class PhaseN103NativeDocumentPresentationIntegrationTests
             diagnostics.Select(static diagnostic =>
                 $"{diagnostic.Code}: {diagnostic.Message}"));
 
-    private sealed class FixedSurfaceObserverFactory(Canvas2DSurfaceSize size) :
-        ICanvasPresentationSurfaceObserverFactory
-    {
-        public ValueTask<ICanvasPresentationSurfaceObserver> CreateAsync(
-            string containerElementId,
-            Func<Canvas2DSurfaceSize, Task> onSurfaceChanged,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return ValueTask.FromResult<ICanvasPresentationSurfaceObserver>(
-                new FixedSurfaceObserver(size));
-        }
-    }
-
-    private sealed class FixedSurfaceObserver(Canvas2DSurfaceSize size) :
-        ICanvasPresentationSurfaceObserver
-    {
-        public ValueTask<Canvas2DSurfaceSize> StartAsync(
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return ValueTask.FromResult(size);
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
 }

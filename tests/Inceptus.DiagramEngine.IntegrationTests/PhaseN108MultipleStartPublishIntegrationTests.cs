@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn.Publishing;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -32,13 +32,12 @@ public sealed class PhaseN108MultipleStartPublishIntegrationTests
             ["start-a", "task-a", "end-a", "start-b", "task-b", "end-b"],
             [("start-a", "task-a"), ("task-a", "end-a"),
              ("start-b", "task-b"), ("task-b", "end-b")]);
-        var composition = await new BpmnModelerCompositionFactory(
-            initialDocument: snapshot).CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateAsync(snapshot);
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync(
             "phase-n108-two-starts", new Canvas2DSurfaceSize(1400d, 900d, 1d))).Succeeded);
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attached = await EditingSession.AttachAsync(
             composition.Document, renderer, composition.Configuration);
         await using var session = Assert.IsType<EditingSession>(attached.Session);
@@ -49,7 +48,7 @@ public sealed class PhaseN108MultipleStartPublishIntegrationTests
             before.ModelProfileViewState, before.ModelProfileElementViewState);
         Assert.True(captured.Succeeded, Diagnostics(captured.Diagnostics));
         var built = new PublishedProcessPackageBuilder(
-            new BpmnPublishedTokenRoleClassifier(), new BpmnPublishedNodeDataMapper())
+            new BpmnPublishedTokenRoleClassifier(), Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create(), new BpmnPublishedNodeDataMapper())
             .Build(captured.Capture!);
 
         Assert.True(built.Succeeded, Diagnostics(built.Diagnostics));
@@ -306,7 +305,7 @@ public sealed class PhaseN108MultipleStartPublishIntegrationTests
                     route.ProjectedEdgeId != missing.Id), routing.Metadata, [missing.Id])),
         };
 
-        var built = new PublishedProcessPackageBuilder(new BpmnPublishedTokenRoleClassifier(),
+        var built = new PublishedProcessPackageBuilder(new BpmnPublishedTokenRoleClassifier(), Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create(),
             new ThrowingNodeDataMapper()).Build(missingRouteCapture);
 
         Assert.False(built.Succeeded);
@@ -329,12 +328,12 @@ public sealed class PhaseN108MultipleStartPublishIntegrationTests
 
     private static async Task<EditingSessionPresentationCapture> CaptureAsync(DocumentSnapshot snapshot)
     {
-        var composition = await new BpmnModelerCompositionFactory(initialDocument: snapshot).CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateAsync(snapshot);
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync("phase-n108-capture",
             new Canvas2DSurfaceSize(1800d, 1200d, 1d))).Succeeded);
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attached = await EditingSession.AttachAsync(composition.Document, renderer,
             composition.Configuration);
         await using var session = Assert.IsType<EditingSession>(attached.Session);
@@ -351,7 +350,7 @@ public sealed class PhaseN108MultipleStartPublishIntegrationTests
     }
 
     private static PublishedProcessPackageBuilder Builder() =>
-        new(new BpmnPublishedTokenRoleClassifier(), new BpmnPublishedNodeDataMapper());
+        new(new BpmnPublishedTokenRoleClassifier(), Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create(), new BpmnPublishedNodeDataMapper());
 
     private static void AssertBootstrapEqualsProcessJson(PublishedProcessPackage package)
     {
@@ -431,7 +430,7 @@ public sealed class PhaseN108MultipleStartPublishIntegrationTests
         new($"test:n108:anchor/{edge.Source}-{edge.Target}/target");
 
     private static Canvas2DRenderer CreateRenderer() =>
-        new(new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+        new(new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources: [new Canvas2DFontResource("org.dejavu.DejaVuSans", "2.37",
                     "DejaVu Sans", "fonts/DejaVuSans-2.37.ttf", 400, TextFontStyle.Normal)],

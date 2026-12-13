@@ -78,13 +78,22 @@ public sealed class VisualModelSnapshot : IVisualModelView, IEquatable<VisualMod
     {
         ArgumentNullException.ThrowIfNull(id);
 
-        foreach (var candidate in VisualStates)
+        // CopyAndOrder establishes unique ordinal identities. Match the semantic
+        // snapshot's indexed search without adding a second collection or authority.
+        var low = 0;
+        var high = VisualStates.Length - 1;
+        while (low <= high)
         {
-            if (candidate.Id == id)
+            var middle = low + (high - low) / 2;
+            var candidate = VisualStates[middle];
+            var comparison = StringComparer.Ordinal.Compare(candidate.Id.Value, id.Value);
+            if (comparison == 0)
             {
                 visualState = candidate;
                 return true;
             }
+            if (comparison < 0) low = middle + 1;
+            else high = middle - 1;
         }
 
         visualState = null;

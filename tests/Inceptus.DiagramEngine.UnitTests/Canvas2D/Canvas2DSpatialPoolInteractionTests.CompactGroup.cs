@@ -1,3 +1,4 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Contracts.Canvas2D;
 using Inceptus.DiagramEngine.Contracts.EditorState;

@@ -1,8 +1,7 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Immutable;
 using System.Text.Json;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
 using Inceptus.DiagramEngine.Bpmn.Layout;
 using Inceptus.DiagramEngine.Bpmn.Routing;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -52,7 +51,7 @@ public sealed class ConnectorLabelMovePerformanceIntegrationTests(ITestOutputHel
             await test.ExecuteAsync(new SetConnectorRoutingTypeCommand(test.Snapshot.DocumentId, test.Snapshot.Revision, owner, mode));
         if (mode == ConnectorRoutingType.Manual)
         {
-            var route = BpmnModelerTestComposition.SavedRoute(test.Snapshot, owner);
+            var route = NativeBpmnTestPipeline.SavedRoute(test.Snapshot, owner);
             await test.ExecuteAsync(new UpdateConnectionRouteCommand(test.Snapshot.DocumentId, test.Snapshot.Revision, owner,
                 [route.Path[0], route.Path[0] + new VectorD(40, 20), route.Path[^1] + new VectorD(-40, 20), route.Path[^1]]));
         }
@@ -164,7 +163,7 @@ public sealed class ConnectorLabelMovePerformanceIntegrationTests(ITestOutputHel
         var bytes = NativeDocumentSerializer.Export(test.Snapshot);
         var opened = NativeDocumentSerializer.Import(bytes.AsMemory());
         Assert.True(opened.Succeeded);
-        await using var reopened = await Fixture.CreateAsync(BpmnModelerComposition.Create(opened.Document!));
+        await using var reopened = await Fixture.CreateAsync(NativeBpmnTestPipeline.Create(opened.Document!));
         Assert.Equal(test.Snapshot, reopened.Snapshot);
         Assert.Equal(new HistoryStatus(0, false, false), reopened.State.HistoryStatus);
         await reopened.ExecuteAsync(new MoveLabelCommand(reopened.Snapshot.DocumentId, reopened.Snapshot.Revision, owner,
@@ -358,7 +357,7 @@ public sealed class ConnectorLabelMovePerformanceIntegrationTests(ITestOutputHel
 
     private static async Task<(Fixture Test, Document Document)> CreateAsync(RoutingWork work)
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var source = composition.Configuration;
         var configuration = new EditingSessionConfiguration(source.ProjectionEngine,
             new LayoutEngine([new LayoutAlgorithmRegistration(source.LayoutAlgorithmId, work)]), source.LayoutAlgorithmId,
@@ -367,8 +366,7 @@ public sealed class ConnectorLabelMovePerformanceIntegrationTests(ITestOutputHel
             source.InitialEditorState, source.CommandHandlers, source.CommandValidators, source.HistoryPolicies,
             source.DocumentChangedSubscribers, source.ConnectorAnchorPolicyProvider, source.ModelProfileCatalog,
             source.InitialModelProfileViewState, source.RoutingInputPreparer);
-        return (await Fixture.CreateAsync(new DocumentCanvasComposition(composition.Document, configuration,
-            composition.PropertiesSchemaCatalog, spatialEditPlanners: composition.SpatialEditPlanners)), composition.Document);
+        return (await Fixture.CreateAsync(composition with { Configuration = configuration }), composition.Document);
     }
 
     private sealed class RoutingWork : ILayoutAlgorithm, IRoutingAlgorithm, IStableConnectorRoutingPolicy

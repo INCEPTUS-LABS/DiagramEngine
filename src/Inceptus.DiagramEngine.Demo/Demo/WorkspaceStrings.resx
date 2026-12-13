@@ -1,0 +1,951 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <data name="A new diagram could not be created.">
+    <value>A new diagram could not be created.</value>
+  </data>
+  <data name="Activities">
+    <value>Activities</value>
+  </data>
+  <data name="Add">
+    <value>Add</value>
+  </data>
+  <data name="Add connector end point here">
+    <value>Add connector end point here</value>
+  </data>
+  <data name="Add connector start point here">
+    <value>Add connector start point here</value>
+  </data>
+  <data name="Add or update">
+    <value>Add or update</value>
+  </data>
+  <data name="Add point here">
+    <value>Add point here</value>
+  </data>
+  <data name="Align horizontally to first selected element">
+    <value>Align horizontally to first selected element</value>
+  </data>
+  <data name="Align vertically to first selected element">
+    <value>Align vertically to first selected element</value>
+  </data>
+  <data name="Annotations">
+    <value>Annotations</value>
+  </data>
+  <data name="Application actions">
+    <value>Application actions</value>
+  </data>
+  <data name="Application note">
+    <value>Application note</value>
+  </data>
+  <data name="Apply">
+    <value>Apply</value>
+  </data>
+  <data name="Auto Arrange">
+    <value>Auto Arrange</value>
+  </data>
+  <data name="Auto Points">
+    <value>Auto Points</value>
+  </data>
+  <data name="Automatic">
+    <value>Automatic</value>
+  </data>
+  <data name="Available in model">
+    <value>Available in model</value>
+  </data>
+  <data name="BPMN">
+    <value>BPMN</value>
+  </data>
+  <data name="Background">
+    <value>Background</value>
+  </data>
+  <data name="Border">
+    <value>Border</value>
+  </data>
+  <data name="Both Participants must belong to the same Collaboration.">
+    <value>Both Participants must belong to the same Collaboration.</value>
+  </data>
+  <data name="Boundary Event">
+    <value>Boundary Event</value>
+  </data>
+  <data name="Browser canvas initialization failed">
+    <value>Browser canvas initialization failed</value>
+  </data>
+  <data name="Building current scene">
+    <value>Building current scene</value>
+  </data>
+  <data name="Cancel">
+    <value>Cancel</value>
+  </data>
+  <data name="Cancelled">
+    <value>Cancelled</value>
+  </data>
+  <data name="Canvas presentation disposed">
+    <value>Canvas presentation disposed</value>
+  </data>
+  <data name="Canvas presentation ready">
+    <value>Canvas presentation ready</value>
+  </data>
+  <data name="Catch Event">
+    <value>Catch Event</value>
+  </data>
+  <data name="Changes are saved only when you Apply Document Properties.">
+    <value>Changes are saved only when you Apply Document Properties.</value>
+  </data>
+  <data name="Choose a tool, then click or drag onto the canvas.">
+    <value>Choose a tool, then click or drag onto the canvas.</value>
+  </data>
+  <data name="Choose a valid boundary anchor for the Message Flow endpoint.">
+    <value>Choose a valid boundary anchor for the Message Flow endpoint.</value>
+  </data>
+  <data name="Choose an existing element at each end of the Message Flow.">
+    <value>Choose an existing element at each end of the Message Flow.</value>
+  </data>
+  <data name="Clear annotations">
+    <value>Clear annotations</value>
+  </data>
+  <data name="Close">
+    <value>Close</value>
+  </data>
+  <data name="Close Issues">
+    <value>Close Issues</value>
+  </data>
+  <data name="Close properties">
+    <value>Close properties</value>
+  </data>
+  <data name="Close tip">
+    <value>Close tip</value>
+  </data>
+  <data name="Close view and model properties">
+    <value>Close view and model properties</value>
+  </data>
+  <data name="Code">
+    <value>Code</value>
+  </data>
+  <data name="Collaboration">
+    <value>Collaboration</value>
+  </data>
+  <data name="Collapse">
+    <value>Collapse</value>
+  </data>
+  <data name="Collapse Toolbox">
+    <value>Collapse Toolbox</value>
+  </data>
+  <data name="Colour scheme">
+    <value>Colour scheme</value>
+  </data>
+  <data name="Conversion losses">
+    <value>Conversion losses</value>
+  </data>
+  <data name="Could not save editor settings in browser storage.">
+    <value>Could not save editor settings in browser storage.</value>
+  </data>
+  <data name="Create a new diagram?">
+    <value>Create a new diagram?</value>
+  </data>
+  <data name="Create next element">
+    <value>Create next element</value>
+  </data>
+  <data name="Current diagram level">
+    <value>Current diagram level</value>
+  </data>
+  <data name="Data">
+    <value>Data</value>
+  </data>
+  <data name="Default — no fill">
+    <value>Default — no fill</value>
+  </data>
+  <data name="Delete">
+    <value>Delete</value>
+  </data>
+  <data name="Delete attachment point">
+    <value>Delete attachment point</value>
+  </data>
+  <data name="Delete connection">
+    <value>Delete connection</value>
+  </data>
+  <data name="Delete element">
+    <value>Delete element</value>
+  </data>
+  <data name="Delete point">
+    <value>Delete point</value>
+  </data>
+  <data name="Demo maintenance">
+    <value>Demo maintenance</value>
+  </data>
+  <data name="Description">
+    <value>Description</value>
+  </data>
+  <data name="Diagram object actions">
+    <value>Diagram object actions</value>
+  </data>
+  <data name="Discard and leave">
+    <value>Discard and leave</value>
+  </data>
+  <data name="Dismiss">
+    <value>Dismiss</value>
+  </data>
+  <data name="Dismiss publication feedback">
+    <value>Dismiss publication feedback</value>
+  </data>
+  <data name="Document">
+    <value>Document</value>
+  </data>
+  <data name="Document Properties">
+    <value>Document Properties</value>
+  </data>
+  <data name="Document file">
+    <value>Document file</value>
+  </data>
+  <data name="Document operations">
+    <value>Document operations</value>
+  </data>
+  <data name="Document presentation">
+    <value>Document presentation</value>
+  </data>
+  <data name="Don't show this tip again">
+    <value>Don't show this tip again</value>
+  </data>
+  <data name="Download requested">
+    <value>Download requested</value>
+  </data>
+  <data name="Edit Colours">
+    <value>Edit Colours</value>
+  </data>
+  <data name="Editable">
+    <value>Editable</value>
+  </data>
+  <data name="Editing history">
+    <value>Editing history</value>
+  </data>
+  <data name="Editor toolbar">
+    <value>Editor toolbar</value>
+  </data>
+  <data name="Element actions">
+    <value>Element actions</value>
+  </data>
+  <data name="Element colours">
+    <value>Element colours</value>
+  </data>
+  <data name="Element number">
+    <value>Element number</value>
+  </data>
+  <data name="End Event">
+    <value>End Event</value>
+  </data>
+  <data name="Enter a finite number greater than zero.">
+    <value>Enter a finite number greater than zero.</value>
+  </data>
+  <data name="Enter colours as #RRGGBB.">
+    <value>Enter colours as #RRGGBB.</value>
+  </data>
+  <data name="Errors">
+    <value>Errors</value>
+  </data>
+  <data name="Event-Based Gateway">
+    <value>Event-Based Gateway</value>
+  </data>
+  <data name="Events">
+    <value>Events</value>
+  </data>
+  <data name="Exclusive Gateway">
+    <value>Exclusive Gateway</value>
+  </data>
+  <data name="Expand">
+    <value>Expand</value>
+  </data>
+  <data name="Expand Toolbox">
+    <value>Expand Toolbox</value>
+  </data>
+  <data name="Export">
+    <value>Export</value>
+  </data>
+  <data name="Export BPMN 2.0.2">
+    <value>Export BPMN 2.0.2</value>
+  </data>
+  <data name="Export BPMN XML">
+    <value>Export BPMN XML</value>
+  </data>
+  <data name="Export Inceptus JSON">
+    <value>Export Inceptus JSON</value>
+  </data>
+  <data name="Export PNG image">
+    <value>Export PNG image</value>
+  </data>
+  <data name="Export SVG image">
+    <value>Export SVG image</value>
+  </data>
+  <data name="Export failed">
+    <value>Export failed</value>
+  </data>
+  <data name="Export native Document">
+    <value>Export native Document</value>
+  </data>
+  <data name="Finish">
+    <value>Finish</value>
+  </data>
+  <data name="Fit diagram">
+    <value>Fit diagram</value>
+  </data>
+  <data name="Fit entire diagram">
+    <value>Fit entire diagram</value>
+  </data>
+  <data name="Fit selection">
+    <value>Fit selection</value>
+  </data>
+  <data name="Flow">
+    <value>Flow</value>
+  </data>
+  <data name="Full fidelity">
+    <value>Full fidelity</value>
+  </data>
+  <data name="Gateway">
+    <value>Gateway</value>
+  </data>
+  <data name="Gateways">
+    <value>Gateways</value>
+  </data>
+  <data name="Grid">
+    <value>Grid</value>
+  </data>
+  <data name="Grid Point Distance">
+    <value>Grid Point Distance</value>
+  </data>
+  <data name="Grid settings could not be applied. Reopen Settings and try again.">
+    <value>Grid settings could not be applied. Reopen Settings and try again.</value>
+  </data>
+  <data name="Grid spacing">
+    <value>Grid spacing</value>
+  </data>
+  <data name="Height">
+    <value>Height</value>
+  </data>
+  <data name="Image export failed">
+    <value>Image export failed</value>
+  </data>
+  <data name="Image export unavailable">
+    <value>Image export unavailable</value>
+  </data>
+  <data name="Import">
+    <value>Import</value>
+  </data>
+  <data name="Import BPMN 2.0.2">
+    <value>Import BPMN 2.0.2</value>
+  </data>
+  <data name="Import BPMN XML">
+    <value>Import BPMN XML</value>
+  </data>
+  <data name="Import Inceptus JSON">
+    <value>Import Inceptus JSON</value>
+  </data>
+  <data name="Import completed">
+    <value>Import completed</value>
+  </data>
+  <data name="Import failed">
+    <value>Import failed</value>
+  </data>
+  <data name="Import native Document">
+    <value>Import native Document</value>
+  </data>
+  <data name="Import native Document (maximum 16 MiB)">
+    <value>Import native Document (maximum 16 MiB)</value>
+  </data>
+  <data name="Inceptus BPMN Editor project website (opens in a new tab)">
+    <value>Inceptus BPMN Editor project website (opens in a new tab)</value>
+  </data>
+  <data name="Include Pools">
+    <value>Include Pools</value>
+  </data>
+  <data name="Include Pools in published diagram">
+    <value>Include Pools in published diagram</value>
+  </data>
+  <data name="Inclusive Gateway">
+    <value>Inclusive Gateway</value>
+  </data>
+  <data name="Info">
+    <value>Info</value>
+  </data>
+  <data name="Information">
+    <value>Information</value>
+  </data>
+  <data name="Initial View">
+    <value>Initial View</value>
+  </data>
+  <data name="Inspect in application">
+    <value>Inspect in application</value>
+  </data>
+  <data name="Interchange; may lose information">
+    <value>Interchange; may lose information</value>
+  </data>
+  <data name="Interrupting">
+    <value>Interrupting</value>
+  </data>
+  <data name="Issues">
+    <value>Issues</value>
+  </data>
+  <data name="Lane header">
+    <value>Lane header</value>
+  </data>
+  <data name="Language">
+    <value>Language</value>
+  </data>
+  <data name="Layout">
+    <value>Layout</value>
+  </data>
+  <data name="Live preview">
+    <value>Live preview</value>
+  </data>
+  <data name="Loading actions...">
+    <value>Loading actions...</value>
+  </data>
+  <data name="Lower-case letters, numbers, and single hyphens only.">
+    <value>Lower-case letters, numbers, and single hyphens only.</value>
+  </data>
+  <data name="Main Process">
+    <value>Main Process</value>
+  </data>
+  <data name="Manual">
+    <value>Manual</value>
+  </data>
+  <data name="Manual Task">
+    <value>Manual Task</value>
+  </data>
+  <data name="Maximize drawing area">
+    <value>Maximize drawing area</value>
+  </data>
+  <data name="Message Boundary Event">
+    <value>Message Boundary Event</value>
+  </data>
+  <data name="Message Catch Event">
+    <value>Message Catch Event</value>
+  </data>
+  <data name="Message Flow">
+    <value>Message Flow</value>
+  </data>
+  <data name="Message Flow must connect different Participants.">
+    <value>Message Flow must connect different Participants.</value>
+  </data>
+  <data name="Message Throw Event">
+    <value>Message Throw Event</value>
+  </data>
+  <data name="Minimal canvas">
+    <value>Minimal canvas</value>
+  </data>
+  <data name="Mixed">
+    <value>Mixed</value>
+  </data>
+  <data name="Model and view actions">
+    <value>Model and view actions</value>
+  </data>
+  <data name="Model validation">
+    <value>Model validation</value>
+  </data>
+  <data name="More actions">
+    <value>More actions</value>
+  </data>
+  <data name="Move Lane Down">
+    <value>Move Lane Down</value>
+  </data>
+  <data name="Move Lane Up">
+    <value>Move Lane Up</value>
+  </data>
+  <data name="Move down">
+    <value>Move down</value>
+  </data>
+  <data name="Move up">
+    <value>Move up</value>
+  </data>
+  <data name="Name">
+    <value>Name</value>
+  </data>
+  <data name="New diagram">
+    <value>New diagram</value>
+  </data>
+  <data name="New diagram is unavailable while the editor is not ready.">
+    <value>New diagram is unavailable while the editor is not ready.</value>
+  </data>
+  <data name="Next">
+    <value>Next</value>
+  </data>
+  <data name="No issues">
+    <value>No issues</value>
+  </data>
+  <data name="No issues found.">
+    <value>No issues found.</value>
+  </data>
+  <data name="No linked record">
+    <value>No linked record</value>
+  </data>
+  <data name="No tips available">
+    <value>No tips available</value>
+  </data>
+  <data name="No tools available.">
+    <value>No tools available.</value>
+  </data>
+  <data name="None">
+    <value>None</value>
+  </data>
+  <data name="Not validated">
+    <value>Not validated</value>
+  </data>
+  <data name="Not validated.">
+    <value>Not validated.</value>
+  </data>
+  <data name="OFF">
+    <value>OFF</value>
+  </data>
+  <data name="ON">
+    <value>ON</value>
+  </data>
+  <data name="Open SubProcess">
+    <value>Open SubProcess</value>
+  </data>
+  <data name="Open linked record">
+    <value>Open linked record</value>
+  </data>
+  <data name="Open native JSON">
+    <value>Open native JSON</value>
+  </data>
+  <data name="Open the Properties form for the selected element.">
+    <value>Open the Properties form for the selected element.</value>
+  </data>
+  <data name="Operation failed">
+    <value>Operation failed</value>
+  </data>
+  <data name="Operation feedback">
+    <value>Operation feedback</value>
+  </data>
+  <data name="Organizational profile">
+    <value>Organizational profile</value>
+  </data>
+  <data name="PNG Image">
+    <value>PNG Image</value>
+  </data>
+  <data name="Parallel Gateway">
+    <value>Parallel Gateway</value>
+  </data>
+  <data name="Parameters">
+    <value>Parameters</value>
+  </data>
+  <data name="Participant">
+    <value>Participant</value>
+  </data>
+  <data name="Participant header">
+    <value>Participant header</value>
+  </data>
+  <data name="Placement allowed. Click to insert; Escape to cancel.">
+    <value>Placement allowed. Click to insert; Escape to cancel.</value>
+  </data>
+  <data name="Placement rejected. Choose another position or press Escape.">
+    <value>Placement rejected. Choose another position or press Escape.</value>
+  </data>
+  <data name="Pool">
+    <value>Pool</value>
+  </data>
+  <data name="Preparing browser canvas">
+    <value>Preparing browser canvas</value>
+  </data>
+  <data name="Presentation options apply only to this ZIP and do not change the document.">
+    <value>Presentation options apply only to this ZIP and do not change the document.</value>
+  </data>
+  <data name="Previous">
+    <value>Previous</value>
+  </data>
+  <data name="Process">
+    <value>Process</value>
+  </data>
+  <data name="Process scope">
+    <value>Process scope</value>
+  </data>
+  <data name="Profiles">
+    <value>Profiles</value>
+  </data>
+  <data name="Properties">
+    <value>Properties</value>
+  </data>
+  <data name="Properties...">
+    <value>Properties...</value>
+  </data>
+  <data name="Publication">
+    <value>Publication</value>
+  </data>
+  <data name="Publication could not be saved">
+    <value>Publication could not be saved</value>
+  </data>
+  <data name="Publish">
+    <value>Publish</value>
+  </data>
+  <data name="Publish ZIP">
+    <value>Publish ZIP</value>
+  </data>
+  <data name="Publish failed">
+    <value>Publish failed</value>
+  </data>
+  <data name="Published with warnings">
+    <value>Published with warnings</value>
+  </data>
+  <data name="Read-only">
+    <value>Read-only</value>
+  </data>
+  <data name="Read-only inspection">
+    <value>Read-only inspection</value>
+  </data>
+  <data name="Receive Task">
+    <value>Receive Task</value>
+  </data>
+  <data name="Redo">
+    <value>Redo</value>
+  </data>
+  <data name="Remove selected">
+    <value>Remove selected</value>
+  </data>
+  <data name="Rendered document diagram">
+    <value>Rendered document diagram</value>
+  </data>
+  <data name="Reset label position">
+    <value>Reset label position</value>
+  </data>
+  <data name="Restore drawing area">
+    <value>Restore drawing area</value>
+  </data>
+  <data name="Restore preset defaults">
+    <value>Restore preset defaults</value>
+  </data>
+  <data name="Routing type">
+    <value>Routing type</value>
+  </data>
+  <data name="SVG Image">
+    <value>SVG Image</value>
+  </data>
+  <data name="Save">
+    <value>Save</value>
+  </data>
+  <data name="Save and leave">
+    <value>Save and leave</value>
+  </data>
+  <data name="Save metadata">
+    <value>Save metadata</value>
+  </data>
+  <data name="Save metadata before publishing. Saving is an undoable document edit.">
+    <value>Save metadata before publishing. Saving is an undoable document edit.</value>
+  </data>
+  <data name="Save native JSON">
+    <value>Save native JSON</value>
+  </data>
+  <data name="Save note">
+    <value>Save note</value>
+  </data>
+  <data name="Saved">
+    <value>Saved</value>
+  </data>
+  <data name="Scene is current, but canvas rendering failed">
+    <value>Scene is current, but canvas rendering failed</value>
+  </data>
+  <data name="Scene presentation failed">
+    <value>Scene presentation failed</value>
+  </data>
+  <data name="Scope">
+    <value>Scope</value>
+  </data>
+  <data name="Select a compatible element type.">
+    <value>Select a compatible element type.</value>
+  </data>
+  <data name="Select a supported routing type.">
+    <value>Select a supported routing type.</value>
+  </data>
+  <data name="Select an eligible source element for this Flow tool.">
+    <value>Select an eligible source element for this Flow tool.</value>
+  </data>
+  <data name="Select an eligible target element in the current view.">
+    <value>Select an eligible target element in the current view.</value>
+  </data>
+  <data name="Selected object properties">
+    <value>Selected object properties</value>
+  </data>
+  <data name="Send Task">
+    <value>Send Task</value>
+  </data>
+  <data name="Sequence Flow">
+    <value>Sequence Flow</value>
+  </data>
+  <data name="Service Task">
+    <value>Service Task</value>
+  </data>
+  <data name="Set zoom to 100%">
+    <value>Set zoom to 100%</value>
+  </data>
+  <data name="Settings">
+    <value>Settings</value>
+  </data>
+  <data name="Show grid">
+    <value>Show Grid</value>
+  </data>
+  <data name="Show tips again">
+    <value>Show tips again</value>
+  </data>
+  <data name="Signal Boundary Event">
+    <value>Signal Boundary Event</value>
+  </data>
+  <data name="Signal Catch Event">
+    <value>Signal Catch Event</value>
+  </data>
+  <data name="Signal Throw Event">
+    <value>Signal Throw Event</value>
+  </data>
+  <data name="Simulation">
+    <value>Simulation</value>
+  </data>
+  <data name="Simulation examples">
+    <value>Simulation examples</value>
+  </data>
+  <data name="Smart Edit">
+    <value>Smart Edit</value>
+  </data>
+  <data name="Snap to grid">
+    <value>Snap to Grid</value>
+  </data>
+  <data name="Snapshot saved; current document is unsaved">
+    <value>Snapshot saved; current document is unsaved</value>
+  </data>
+  <data name="Stack width">
+    <value>Stack width</value>
+  </data>
+  <data name="Spacing in diagram units. Existing elements keep their positions.">
+    <value>Spacing in diagram units. Existing elements keep their positions.</value>
+  </data>
+  <data name="Stage profile">
+    <value>Stage profile</value>
+  </data>
+  <data name="Standalone Pool header">
+    <value>Standalone Pool header</value>
+  </data>
+  <data name="Start Event">
+    <value>Start Event</value>
+  </data>
+  <data name="Stay">
+    <value>Stay</value>
+  </data>
+  <data name="Step {0} of {1}">
+    <value>Step {0} of {1}</value>
+  </data>
+  <data name="Straight">
+    <value>Straight</value>
+  </data>
+  <data name="SubProcess">
+    <value>SubProcess</value>
+  </data>
+  <data name="Switch to dark theme">
+    <value>Switch to dark theme</value>
+  </data>
+  <data name="Switch to light theme">
+    <value>Switch to light theme</value>
+  </data>
+  <data name="Task">
+    <value>Task</value>
+  </data>
+  <data name="Tasks">
+    <value>Tasks</value>
+  </data>
+  <data name="Text">
+    <value>Text</value>
+  </data>
+  <data name="The Message Flow change is invalid.">
+    <value>The Message Flow change is invalid.</value>
+  </data>
+  <data name="The Message Flow has changed. Select it again and retry.">
+    <value>The Message Flow has changed. Select it again and retry.</value>
+  </data>
+  <data name="The current Document could not be exported.">
+    <value>The current Document could not be exported.</value>
+  </data>
+  <data name="The current diagram and its change history will be cleared.">
+    <value>The current diagram and its change history will be cleared.</value>
+  </data>
+  <data name="The diagram changed while arranging. Run Auto Arrange again.">
+    <value>The diagram changed while arranging. Run Auto Arrange again.</value>
+  </data>
+  <data name="The element action could not be completed.">
+    <value>The element action could not be completed.</value>
+  </data>
+  <data name="The property change could not be applied.">
+    <value>The property change could not be applied.</value>
+  </data>
+  <data name="The requested bounds must be finite and renderable.">
+    <value>The requested bounds must be finite and renderable.</value>
+  </data>
+  <data name="The selected file is not an Inceptus native Document.">
+    <value>The selected file is not an Inceptus native Document.</value>
+  </data>
+  <data name="The selected file is not valid native Document JSON.">
+    <value>The selected file is not valid native Document JSON.</value>
+  </data>
+  <data name="The selected native Document version is not supported.">
+    <value>The selected native Document version is not supported.</value>
+  </data>
+  <data name="Theme">
+    <value>Theme</value>
+  </data>
+  <data name="This element cannot receive a Message Flow.">
+    <value>This element cannot receive a Message Flow.</value>
+  </data>
+  <data name="This element cannot send a Message Flow.">
+    <value>This element cannot send a Message Flow.</value>
+  </data>
+  <data name="This type would invalidate a connected Message Flow.">
+    <value>This type would invalidate a connected Message Flow.</value>
+  </data>
+  <data name="Throw Event">
+    <value>Throw Event</value>
+  </data>
+  <data name="Timer Boundary Event">
+    <value>Timer Boundary Event</value>
+  </data>
+  <data name="Timer Catch Event">
+    <value>Timer Catch Event</value>
+  </data>
+  <data name="Timer definition">
+    <value>Timer definition</value>
+  </data>
+  <data name="Tips &amp; Guides">
+    <value>Tips &amp; Guides</value>
+  </data>
+  <data name="Title">
+    <value>Title</value>
+  </data>
+  <data name="Toolbox">
+    <value>Toolbox</value>
+  </data>
+  <data name="Type">
+    <value>Type</value>
+  </data>
+  <data name="Undo">
+    <value>Undo</value>
+  </data>
+  <data name="Unnamed Participant">
+    <value>Unnamed Participant</value>
+  </data>
+  <data name="Unsaved">
+    <value>Unsaved</value>
+  </data>
+  <data name="Unsaved changes">
+    <value>Unsaved changes</value>
+  </data>
+  <data name="Use Colours">
+    <value>Use Colours</value>
+  </data>
+  <data name="Use current Editor view">
+    <value>Use current Editor view</value>
+  </data>
+  <data name="Use default background">
+    <value>Use default background</value>
+  </data>
+  <data name="Use lowercase letters, numbers and hyphens.">
+    <value>Use lowercase letters, numbers and hyphens.</value>
+  </data>
+  <data name="User Task">
+    <value>User Task</value>
+  </data>
+  <data name="Validate">
+    <value>Validate</value>
+  </data>
+  <data name="Validate model">
+    <value>Validate model</value>
+  </data>
+  <data name="Validation issue counts">
+    <value>Validation issue counts</value>
+  </data>
+  <data name="Validation issues">
+    <value>Validation issues</value>
+  </data>
+  <data name="View">
+    <value>View</value>
+  </data>
+  <data name="View and model properties">
+    <value>View and model properties</value>
+  </data>
+  <data name="View and model properties could not be applied.">
+    <value>View and model properties could not be applied.</value>
+  </data>
+  <data name="View and model properties...">
+    <value>View and model properties...</value>
+  </data>
+  <data name="Viewport zoom">
+    <value>Viewport zoom</value>
+  </data>
+  <data name="Visible in view">
+    <value>Visible in view</value>
+  </data>
+  <data name="Warnings">
+    <value>Warnings</value>
+  </data>
+  <data name="White">
+    <value>White</value>
+  </data>
+  <data name="Width">
+    <value>Width</value>
+  </data>
+  <data name="Working…">
+    <value>Working…</value>
+  </data>
+  <data name="Workspace mode">
+    <value>Workspace mode</value>
+  </data>
+  <data name="Workspace tools">
+    <value>Workspace tools</value>
+  </data>
+  <data name="X">
+    <value>X</value>
+  </data>
+  <data name="Y">
+    <value>Y</value>
+  </data>
+  <data name="Zoom in">
+    <value>Zoom in</value>
+  </data>
+  <data name="Zoom out">
+    <value>Zoom out</value>
+  </data>
+  <data name="affected entries">
+    <value>affected entries</value>
+  </data>
+  <data name="{0} tip">
+    <value>{0} tip</value>
+  </data>
+  <data name="{0} tips">
+    <value>{0} tips</value>
+  </data>
+  <data name="Flows">
+    <value>Flows</value>
+  </data>
+  <data name="native">
+    <value>Native</value>
+  </data>
+  <data name="smart next">
+    <value>Smart actions</value>
+  </data>
+  <data name="history">
+    <value>History</value>
+  </data>
+  <data name="No document">
+    <value>No document</value>
+  </data>
+  <data name="Ready">
+    <value>Ready</value>
+  </data>
+  <data name="Restore defaults">
+    <value>Restore defaults</value>
+  </data>
+  <data name="No selection">
+    <value>No selection</value>
+  </data>
+  <data name="Edit label">
+    <value>Edit label</value>
+  </data>
+  <data name="Position and size">
+    <value>Position and size</value>
+  </data>
+  <data name="These changes must be applied separately. Keep one change and apply it first.">
+    <value>These changes must be applied separately. Keep one change and apply it first.</value>
+  </data>
+  <data name="This element has no editable label.">
+    <value>This element has no editable label.</value>
+  </data>
+</root>

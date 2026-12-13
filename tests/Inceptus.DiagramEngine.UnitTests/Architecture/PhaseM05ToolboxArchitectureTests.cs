@@ -1,6 +1,4 @@
 using System.Reflection;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Components;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
 using Inceptus.DiagramEngine.Contracts.Commands;
@@ -105,119 +103,11 @@ public sealed class PhaseM05ToolboxArchitectureTests
             .Count());
     }
 
-    [Fact]
-    public void ToolboxSelectionIsPresentationLocalAndAbsentFromDocumentEditorAndHistoryState()
-    {
-        Assert.Equal(
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Presentation",
-            typeof(ToolboxSelectionState).Namespace);
-        Assert.True(typeof(ToolboxPanel).Assembly == typeof(ToolboxSelectionState).Assembly);
 
-        var persistentAndRuntimeStateTypes = new[]
-        {
-            typeof(DocumentSnapshot),
-            typeof(EditorStateSnapshot),
-            typeof(VisualStateSnapshot),
-            typeof(HistoryStatus),
-        };
-        Assert.DoesNotContain(
-            persistentAndRuntimeStateTypes.SelectMany(PublicMembers),
-            static member => MemberType(member) == typeof(ToolboxItemId) ||
-                member.Name.Contains("Toolbox", StringComparison.Ordinal));
 
-        var selectionMembers = typeof(ToolboxSelectionState).GetMembers(
-            BindingFlags.Public | BindingFlags.NonPublic |
-            BindingFlags.Instance | BindingFlags.DeclaredOnly);
-        Assert.DoesNotContain(selectionMembers, static member =>
-            MemberType(member) is { } memberType &&
-            (typeof(ICommand).IsAssignableFrom(memberType) ||
-             memberType.Namespace?.Contains("History", StringComparison.Ordinal) == true ||
-             memberType.Name.Contains("EditingSession", StringComparison.Ordinal)));
 
-        var commandTypes = typeof(ICommand).Assembly.GetExportedTypes()
-            .Where(type => typeof(ICommand).IsAssignableFrom(type))
-            .ToArray();
-        Assert.DoesNotContain(commandTypes, static type =>
-            type.Name.Contains("Toolbox", StringComparison.Ordinal));
-    }
 
-    [Fact]
-    public void ToolboxRemainsDomUiAndIsAbsentFromCanvasRendererSceneAndJavaScript()
-    {
-        var renderer = ReadProductionFiles(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Rendering",
-            "*.cs");
-        var scene = ReadProductionFiles(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Scene",
-            "*.cs");
-        var javascript = ReadProductionFiles(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "wwwroot",
-            "*.js") +
-            ReadProductionFiles(
-                "Inceptus.DiagramEngine.Bpmn.Blazor",
-                "wwwroot",
-                "*.js");
 
-        Assert.DoesNotContain("Toolbox", renderer, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Toolbox", scene, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Toolbox", javascript, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(
-            typeof(Canvas2DScene).GetProperties(),
-            property => GetExpandedTypes(property.PropertyType)
-                .Any(type => ToolboxContractTypes.Contains(type)));
-        Assert.DoesNotContain(
-            typeof(Canvas2DRenderer).GetMembers(
-                BindingFlags.Public | BindingFlags.NonPublic |
-                BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly),
-            member => member.Name.Contains("Toolbox", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
-    public void RazorContainsNoCreationDragTypeSwitchOrSessionMutationPath()
-    {
-        var panel = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "ToolboxPanel.razor");
-        var allToolboxContracts = ReadProductionFiles(
-            "Inceptus.DiagramEngine.Contracts",
-            "Toolbox",
-            "*.cs");
-        var anchorRegistry = ReadProductionFile(
-            "Inceptus.DiagramEngine.Contracts",
-            "Visuals",
-            "ElementConnectorAnchorPolicyRegistry.cs");
-
-        string[] forbiddenPanelTokens =
-        [
-            "@ondrag",
-            "@ondrop",
-            "draggable=",
-            "Canvas2DScene",
-            "DocumentCanvasHost",
-            "EditingSession",
-            "ExecuteAsync",
-            "SemanticTypeId",
-            "BpmnSemanticTypes",
-            "BpmnPluginRegistration",
-            "CreateBpmn",
-            "CreateElement",
-            "Placement",
-        ];
-        foreach (var token in forbiddenPanelTokens)
-        {
-            Assert.DoesNotContain(token, panel, StringComparison.OrdinalIgnoreCase);
-        }
-
-        Assert.DoesNotContain("Bpmn", allToolboxContracts, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("RenderFragment", allToolboxContracts, StringComparison.Ordinal);
-        Assert.DoesNotContain("ElementConnectorAnchorPolicy", allToolboxContracts,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("Toolbox", anchorRegistry, StringComparison.Ordinal);
-    }
 
     private static ToolboxItemDefinition Item(
         string itemId,

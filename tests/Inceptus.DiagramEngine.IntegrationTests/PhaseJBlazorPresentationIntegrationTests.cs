@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
 using Inceptus.DiagramEngine.Canvas2D.Rendering.Interop;
@@ -10,7 +10,7 @@ namespace Inceptus.DiagramEngine.IntegrationTests;
 public sealed class PhaseJBlazorPresentationIntegrationTests
 {
     [Fact]
-    public async Task NeutralHostRunsCompleteSessionPipelineAndResizesWithoutAuthoritativeEffects()
+    public async Task NeutralSessionRunsCompletePipelineAndResizesWithoutAuthoritativeEffects()
     {
         var execution = new RecordingExecution();
         var renderer = new Canvas2DRenderer(
@@ -25,15 +25,12 @@ public sealed class PhaseJBlazorPresentationIntegrationTests
                         "fonts/DejaVuSans-2.37.ttf"),
                 ],
                 defaultFontFamily: "DejaVu Sans"));
-        var observer = new RecordingObserver(new Canvas2DSurfaceSize(800d, 600d, 1d));
-        await using var host = new DocumentCanvasHost(
-            BpmnModelerTestComposition.NeutralFactory,
-            renderer,
-            new ObserverFactory(observer));
-
-        await host.InitializeAsync("canvas", "container");
-        var initial = host.CaptureState();
-        var initialSession = Assert.IsType<EditingSessionState>(initial.Session);
+        var composition = NeutralDemoPipeline.CreateComposition();
+        Assert.True((await renderer.InitializeAsync("canvas", new(800, 600, 1))).Succeeded);
+        var attached = await EditingSession.AttachAsync(composition.Document, renderer, composition.Configuration);
+        Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
+        await using var session = Assert.IsType<EditingSession>(attached.Session);
+        var initialSession = session.CaptureState();
         var initialScene = Assert.IsType<Inceptus.DiagramEngine.Canvas2D.Scene.Canvas2DScene>(initialSession.CurrentScene);
         var initialRevision = initialSession.DocumentRevision;
         var initialEditor = initialSession.EditorState;
@@ -41,11 +38,10 @@ public sealed class PhaseJBlazorPresentationIntegrationTests
         var initialGraph = initialSession.ProjectedGraph;
         var initialLayout = initialSession.LayoutResult;
         var initialRouting = initialSession.RoutingResult;
-        var counters = Assert.IsType<NeutralDemoPipelineCountersAdapter>(
-            initial.PipelineCounters).Counters;
+        var counters = composition.Counters;
 
         Assert.Equal(EditingSessionStatus.Ready, initialSession.Status);
-        Assert.True(initial.LatestPresentationSucceeded);
+        Assert.True(initialSession.IsCurrentScenePresented);
         Assert.Equal(5, counters.ProjectionRuleInvocationCount);
         Assert.Equal(1, counters.LayoutInvocationCount);
         Assert.Equal(1, counters.RoutingInvocationCount);
@@ -63,13 +59,10 @@ public sealed class PhaseJBlazorPresentationIntegrationTests
             item.Layer == Inceptus.DiagramEngine.Contracts.Canvas2D.Canvas2DSceneLayer.Connector));
 
         var resized = new Canvas2DSurfaceSize(960d, 540d, 2d);
-        await observer.RaiseAsync(resized);
-        var afterResize = host.CaptureState();
-        var resizedSession = Assert.IsType<EditingSessionState>(afterResize.Session);
-
-        Assert.Equal(resized, afterResize.SurfaceSize);
+        Assert.True((await session.ResizeAsync(resized)).Succeeded);
+        var resizedSession = session.CaptureState();
         Assert.Equal(["initialize:canvas", "render", "resize", "render"], execution.Calls);
-        Assert.Equal(2, afterResize.SuccessfulRenderCount);
+        Assert.True(resizedSession.IsCurrentScenePresented);
         Assert.Equal(initialRevision, resizedSession.DocumentRevision);
         Assert.True(initialEditor.Selection.AsSpan().SequenceEqual(
             resizedSession.EditorState.Selection.AsSpan()));
@@ -77,7 +70,7 @@ public sealed class PhaseJBlazorPresentationIntegrationTests
         Assert.Equal(initialEditor.ActiveToolId, resizedSession.EditorState.ActiveToolId);
         Assert.Equal(initialEditor.FocusTargetId, resizedSession.EditorState.FocusTargetId);
         Assert.Equal(initialEditor.ActiveGesture, resizedSession.EditorState.ActiveGesture);
-        Assert.Equal(initialEditor.TemporaryFeedback, resizedSession.EditorState.TemporaryFeedback);
+        Assert.Equal(initialEditor.TemporaryFeedback.AsEnumerable(), resizedSession.EditorState.TemporaryFeedback.AsEnumerable());
         Assert.Equal(initialEditor.ToolState, resizedSession.EditorState.ToolState);
         Assert.Equal(
             Canvas2DSceneBuilder.CalculateVisibleDocumentRegion(
@@ -93,43 +86,6 @@ public sealed class PhaseJBlazorPresentationIntegrationTests
         Assert.Equal(1, counters.LayoutInvocationCount);
         Assert.Equal(1, counters.RoutingInvocationCount);
         Assert.Equal(2, counters.SceneContributionInvocationCount);
-    }
-
-    private sealed class ObserverFactory : ICanvasPresentationSurfaceObserverFactory
-    {
-        private readonly RecordingObserver _observer;
-
-        internal ObserverFactory(RecordingObserver observer) => _observer = observer;
-
-        public ValueTask<ICanvasPresentationSurfaceObserver> CreateAsync(
-            string containerElementId,
-            Func<Canvas2DSurfaceSize, Task> onSurfaceChanged,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _observer.Callback = onSurfaceChanged;
-            return ValueTask.FromResult<ICanvasPresentationSurfaceObserver>(_observer);
-        }
-    }
-
-    private sealed class RecordingObserver : ICanvasPresentationSurfaceObserver
-    {
-        private readonly Canvas2DSurfaceSize _initial;
-
-        internal RecordingObserver(Canvas2DSurfaceSize initial) => _initial = initial;
-
-        internal Func<Canvas2DSurfaceSize, Task>? Callback { get; set; }
-
-        public ValueTask<Canvas2DSurfaceSize> StartAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return ValueTask.FromResult(_initial);
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-        internal Task RaiseAsync(Canvas2DSurfaceSize surfaceSize) =>
-            Callback?.Invoke(surfaceSize) ?? Task.CompletedTask;
     }
 
     private sealed class RecordingExecution : ICanvas2DRenderExecution

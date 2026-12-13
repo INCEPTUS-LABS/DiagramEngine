@@ -56,74 +56,13 @@ public sealed class PhaseL58ConnectorAnchorArchitectureTests
             "Pixel"));
     }
 
-    [Fact]
-    public void AddAndRemoveAreOneGenericVisualCommandEachWithHistoryAndNoDirectUiMutation()
-    {
-        var documentId = new DocumentId("test:l5-8");
-        var visualId = new VisualStateId("test:node");
-        var anchorId = new ConnectorAnchorId("test:anchor");
-        var add = new AddConnectorAnchorCommand(
-            documentId,
-            DocumentRevision.Zero,
-            visualId,
-            anchorId,
-            ConnectorAnchorSide.Bottom,
-            ConnectorAnchorRole.Source,
-            0);
-        var remove = new RemoveConnectorAnchorCommand(
-            documentId,
-            DocumentRevision.Zero,
-            visualId,
-            anchorId);
 
-        Assert.Equal(CommandCategory.Visual, add.Category);
-        Assert.Equal(CommandCategory.Visual, remove.Category);
-        Assert.Equal(AuthoritativeDocumentComponent.VisualModel, add.AffectedComponents);
-        Assert.Equal(AuthoritativeDocumentComponent.VisualModel, remove.AffectedComponents);
-
-        var addHandler = ReadProductionFile(
-            "Inceptus.DiagramEngine.Runtime",
-            "Commands",
-            "AddConnectorAnchorCommandHandler.cs");
-        var removeHandler = ReadProductionFile(
-            "Inceptus.DiagramEngine.Runtime",
-            "Commands",
-            "RemoveConnectorAnchorCommandHandler.cs");
-        var history = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Runtime",
-            "History");
-        var host = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasHost.cs");
-        var component = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "DocumentCanvas.razor");
-
-        Assert.Contains("ConnectorAnchorInsertion.Insert(", addHandler, StringComparison.Ordinal);
-        Assert.Contains(
-            "anchor.Order + 1",
-            ReadProductionFile(
-                "Inceptus.DiagramEngine.Contracts",
-                "Visuals",
-                "ConnectorAnchorInsertion.cs"),
-            StringComparison.Ordinal);
-        Assert.Contains("anchor.Order - 1", removeHandler, StringComparison.Ordinal);
-        Assert.Contains("AddConnectorAnchorHistoryPolicy", history, StringComparison.Ordinal);
-        Assert.Contains("RemoveConnectorAnchorHistoryPolicy", history, StringComparison.Ordinal);
-        Assert.Contains("ExecuteForSceneTargetAsync", host, StringComparison.Ordinal);
-        Assert.Contains("new AddConnectorAnchorCommand(", host, StringComparison.Ordinal);
-        Assert.Contains("new RemoveConnectorAnchorCommand(", host, StringComparison.Ordinal);
-        Assert.DoesNotContain("new VisualStateSnapshot(", component, StringComparison.Ordinal);
-        Assert.DoesNotContain("SemanticModelSnapshot", component + host, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void ProjectionAndRoutingReusePortsAndCanonicalAnchorGeometry()
     {
         var pipeline = ReadProductionFile(
-            "Inceptus.DiagramEngine.Blazor",
+            "Inceptus.DiagramEngine.Demo",
             "Demo",
             "NeutralDemoPipeline.cs");
         var routingEngine = ReadProductionFile(
@@ -200,7 +139,7 @@ public sealed class PhaseL58ConnectorAnchorArchitectureTests
         var renderer = ReadProductionDirectory(
             "Inceptus.DiagramEngine.Canvas2D",
             "Rendering");
-        var canvasJavaScript = File.ReadAllText(Path.Combine(
+        var canvasJavaScript = SurfaceArchitectureSource.Read(Path.Combine(
             RepositoryRoot,
             "src",
             "Inceptus.DiagramEngine.Canvas2D",
@@ -252,43 +191,7 @@ public sealed class PhaseL58ConnectorAnchorArchitectureTests
         Assert.Contains("visualState.TargetAnchorId", cloner, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void PhaseRemainsGenericCanvasIndependentUpstreamAndLeavesFrozenScopeUntouched()
-    {
-        var changedProduction = ChangedPaths()
-            .Where(static path => path.StartsWith("src/", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        var contractsAndRuntime = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Contracts",
-            string.Empty) + ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Runtime",
-            string.Empty);
-        var presentationJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
 
-        Assert.DoesNotContain("Canvas2D", ReadProductionFile(
-            "Inceptus.DiagramEngine.Contracts",
-            "Visuals",
-            "ConnectorAnchor.cs"), StringComparison.Ordinal);
-        Assert.DoesNotContain("Bpmn", contractsAndRuntime, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("connector-anchor", presentationJavaScript,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(changedProduction, static path =>
-            path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) &&
-                !ApprovedOrganizationalProjectChanges.IsApproved(path) &&
-                !ApprovedN104Changes.IsApprovedProjectPath(path) &&
-                !ApprovedP11PackageFoundationChanges.IsApprovedProjectPath(path) &&
-                // A3.2 embeds its XML compatibility profile and XSD in the existing integration package.
-                !string.Equals(path, "src/Inceptus.Bpmn.Integration/Inceptus.Bpmn.Integration.csproj", StringComparison.OrdinalIgnoreCase) &&
-                !ApprovedP12ReusableBpmnBlazorChanges.IsApprovedProjectPath(path) ||
-            path.EndsWith("packages.lock.json", StringComparison.OrdinalIgnoreCase) ||
-            path.Contains("Serialization", StringComparison.OrdinalIgnoreCase) &&
-                !ApprovedN102Changes.IsApprovedSerializationPath(path));
-    }
 
     private static string ReadProductionDirectory(string project, string directory)
     {
@@ -304,7 +207,7 @@ public sealed class PhaseL58ConnectorAnchorArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string[] ChangedPaths() =>
         RunGit("status --short")

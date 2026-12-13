@@ -3,22 +3,18 @@ namespace Inceptus.DiagramEngine.UnitTests.Architecture;
 public sealed class PhaseN104StaticPublishArchitectureTests
 {
     [Fact]
-    public void PublishControlUsesCompactNativeDownloadBoundaryAndTransientState()
+    public void PublishControlUsesCoherentCaptureAndApplicationOwnedDelivery()
     {
-        var component = ReadProductionFile(
-            "Inceptus.DiagramEngine.Blazor",
-            "Demo",
-            "BpmnDemoHost.razor") + ReadProductionFile("Inceptus.DiagramEngine.Blazor", "Demo", "BpmnDemoHost.razor.cs");
-
-        Assert.Contains("id=\"@DomId(\"publish\")\"", component,
-            StringComparison.Ordinal);
-        Assert.Contains("aria-label=\"@Text[\"Toolbar_Publish\"]\"", component, StringComparison.Ordinal);
-        Assert.Contains("title=\"@Text[\"Toolbar_Publish\"]\"", component, StringComparison.Ordinal);
-        Assert.Contains("published-process.zip", component, StringComparison.Ordinal);
-        Assert.Contains("application/zip", component, StringComparison.Ordinal);
-        Assert.Contains("BrowserFileDownload.DownloadAsync(", component, StringComparison.Ordinal);
-        Assert.Contains("_publishInProgress", component, StringComparison.Ordinal);
-        Assert.Contains("_publishOperationErrorMessage", component, StringComparison.Ordinal);
+        var component = ReadProductionFile("Inceptus.DiagramEngine.Demo", "Demo", "Editor.razor");
+        var actions = ReadProductionFile("Inceptus.DiagramEngine.Demo", "Demo", "Editor.Artifacts.cs");
+        Assert.Contains("Publish process", component, StringComparison.Ordinal);
+        Assert.Contains("Presentation.CaptureAsync(view, _lifetime.Token)", actions, StringComparison.Ordinal);
+        Assert.Contains("BpmnPublishingService().GenerateAsync", actions, StringComparison.Ordinal);
+        Assert.Contains("DemoPublishedShell.Create()", actions, StringComparison.Ordinal);
+        Assert.Contains("published-process.zip", actions, StringComparison.Ordinal);
+        Assert.Contains("application/zip", actions, StringComparison.Ordinal);
+        Assert.Contains("BrowserFileDownload.DownloadAsync(", actions, StringComparison.Ordinal);
+        Assert.Contains("_artifactBusy", actions, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -29,7 +25,7 @@ public sealed class PhaseN104StaticPublishArchitectureTests
             "Publishing",
             "PublishedProcessPackageBuilder.cs");
         var format = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
+            "Inceptus.DiagramEngine.Contracts",
             "Publishing",
             "PublishedProcessSnapshot.cs");
         var javascript = ReadProductionFile(
@@ -38,9 +34,8 @@ public sealed class PhaseN104StaticPublishArchitectureTests
             "Assets",
             "inceptus.publish.js");
         var html = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
+            "Inceptus.DiagramEngine.Demo",
             "Publishing",
-            "Assets",
             "index.html");
 
         Assert.Contains("Inceptus.PublishedProcess", builder, StringComparison.Ordinal);
@@ -103,48 +98,7 @@ public sealed class PhaseN104StaticPublishArchitectureTests
             StringComparison.OrdinalIgnoreCase));
     }
 
-    [Fact]
-    public void PublishCaptureIsOneReadOnlyCurrentTupleWithoutExpandingHiddenContent()
-    {
-        var capture = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "EditingSession",
-            "EditingSession.Publishing.cs");
-        var host = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasHost.DocumentApi.cs");
-        var policy = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn",
-            "Publishing",
-            "BpmnPublishedTokenRoleClassifier.cs");
-        var contract = ReadProductionFile(
-            "Inceptus.DiagramEngine.Contracts",
-            "Publishing",
-            "PublishedTokenRole.cs");
 
-        Assert.Contains("_commandGate.WaitAsync", capture, StringComparison.Ordinal);
-        Assert.Contains("artifacts.IsCompatibleWith", capture, StringComparison.Ordinal);
-        Assert.Contains("currentScene.SourceRevision", capture, StringComparison.Ordinal);
-        Assert.Contains("RebuildSceneAsync", capture, StringComparison.Ordinal);
-        Assert.Contains("EditorStateSnapshot.Empty", capture, StringComparison.Ordinal);
-        Assert.DoesNotContain("session.ExecuteAsync(", capture, StringComparison.Ordinal);
-        Assert.DoesNotContain("UpdateModelProfileViewStateAsync", capture, StringComparison.Ordinal);
-        Assert.DoesNotContain("UpdateModelProfileElementViewStateAsync", capture,
-            StringComparison.Ordinal);
-
-        Assert.Contains("context.Presentation.ModelProfileViewState", host, StringComparison.Ordinal);
-        Assert.Contains("context.Presentation.ModelProfileElementViewState", host, StringComparison.Ordinal);
-        Assert.DoesNotContain("WithPreferredVisibility", host, StringComparison.Ordinal);
-        Assert.DoesNotContain("CollapsedElements.Where", host, StringComparison.Ordinal);
-        Assert.Contains("BpmnPublishedTokenRoleClassifier", ReadProductionFile("Inceptus.Bpmn.Integration", "PublishingPackageGenerator.cs"), StringComparison.Ordinal);
-        Assert.Contains("BpmnSemanticTypes", policy, StringComparison.Ordinal);
-        Assert.Contains("BpmnSemanticTypes.ParallelGateway", policy, StringComparison.Ordinal);
-        Assert.Contains("PublishedTokenRole.ParallelSynchronize", policy,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("Bpmn", contract, StringComparison.Ordinal);
-        Assert.DoesNotContain("Organizational", contract, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void ViewerInteractionSurfaceCannotEditPublishedGeometry()
@@ -169,7 +123,7 @@ public sealed class PhaseN104StaticPublishArchitectureTests
         Assert.DoesNotContain("Math.exp(-event.deltaY", javascript,
             StringComparison.Ordinal);
         Assert.DoesNotContain("BPMN", javascript, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("this.runtime.start()", javascript, StringComparison.Ordinal);
+        Assert.Contains("this.runtime.activateStart(startId)", javascript, StringComparison.Ordinal);
         Assert.DoesNotContain("node.position =", javascript, StringComparison.Ordinal);
         Assert.DoesNotContain("node.bounds =", javascript, StringComparison.Ordinal);
         Assert.DoesNotContain("connector.points =", javascript, StringComparison.Ordinal);

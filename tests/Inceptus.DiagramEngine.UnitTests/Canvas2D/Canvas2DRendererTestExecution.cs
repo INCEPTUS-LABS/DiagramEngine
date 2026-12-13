@@ -6,6 +6,13 @@ namespace Inceptus.DiagramEngine.UnitTests.Canvas2D;
 
 internal sealed class Canvas2DRendererTestExecution : ICanvas2DRenderExecution
 {
+    internal Func<CancellationToken, ValueTask<Inceptus.DiagramEngine.Contracts.Hosting.FrozenPresentationResources>>? CaptureResources { get; set; }
+    public ValueTask<Inceptus.DiagramEngine.Contracts.Hosting.FrozenPresentationResources> CaptureResourcesAsync(
+        ImmutableSortedDictionary<string, string> images, ImmutableArray<Canvas2DFontResource> fonts, CancellationToken cancellationToken) =>
+        CaptureResources is not null ? CaptureResources(cancellationToken) :
+        ValueTask.FromResult(new Inceptus.DiagramEngine.Contracts.Hosting.FrozenPresentationResources(
+            ImmutableDictionary<string, string>.Empty,
+            fonts.ToImmutableDictionary(f => f.FontFamily, _ => "data:font/woff2;base64,d09GMgAAAAAAAAAA", StringComparer.Ordinal), "sans-serif"));
     internal List<string> Calls { get; } = [];
 
     internal List<long> CancelledDecorationContentVersions { get; } = [];
@@ -42,6 +49,7 @@ internal sealed class Canvas2DRendererTestExecution : ICanvas2DRenderExecution
     internal Exception? RenderException { get; set; }
 
     internal Exception? MeasurementException { get; set; }
+    internal Func<Canvas2DTextMeasurementRequestData, Canvas2DTextMeasurementInteropResult>? MeasurementProvider { get; set; }
 
     internal TaskCompletionSource? RenderEnteredSignal { get; set; }
 
@@ -142,7 +150,7 @@ internal sealed class Canvas2DRendererTestExecution : ICanvas2DRenderExecution
             throw MeasurementException;
         }
 
-        return ValueTask.FromResult(MeasurementResult);
+        return ValueTask.FromResult(MeasurementProvider?.Invoke(request) ?? MeasurementResult);
     }
 
     public ValueTask DisposeAsync()

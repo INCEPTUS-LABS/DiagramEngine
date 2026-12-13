@@ -1,6 +1,5 @@
 using System.Xml.Linq;
 using Inceptus.Bpmn.Integration;
-using Inceptus.DiagramEngine.Bpmn.Blazor;
 using Inceptus.DiagramEngine.Contracts.Documents;
 using Inceptus.DiagramEngine.Contracts.Presentation;
 using Inceptus.DiagramEngine.Contracts.Semantics;
@@ -26,8 +25,12 @@ public sealed partial class BpmnStandardConverterTests
         Assert.Equal("sub", nested.OwnerSemanticElementId!.Value);
         Assert.Equal(nested.Id, document.SemanticModel.GetScope(new("child")).Id);
         Assert.Null(OrganizationalSemantics.GetOwningPoolId(document.SemanticModel, new("loose")));
-        Assert.Single(ModelerPresentationViews.GetChoices(document));
-        Assert.Single(ModelerPresentationViews.GetChoices(document, new ProcessScopePresentationContext(nested.Id)));
+        var contributions = Inceptus.DiagramEngine.Bpmn.BpmnPlugin.CreateContributions(new());
+        var owner = document.SemanticModel.Elements.Single(element => element.Id.Value == "sub");
+        Assert.True(contributions.Navigation.TryGetRegistration(owner.TypeId, out var navigation));
+        Assert.True(navigation.Contribution.TryResolveTargetScope(document, owner, out var target));
+        Assert.Equal(nested.Id, target);
+        Assert.Empty(contributions.PresentationViews.SelectMany(view => view.Provider.GetContexts(document)));
         var exported = BpmnStandardConverter.Export(document);
         Success(exported);
         Assert.Equal(3, XDocument.Parse(exported.Xml!).Root!.Elements(Bpmn + "process").Count());
@@ -115,16 +118,18 @@ public sealed partial class BpmnStandardConverterTests
     }
 
     [Fact]
-    public void MainDiagramLegacyNativePeerRootsRemainSelectableWithoutCollaborationViews()
+    public void MainDiagramLegacyNativePeerRootsRetainIdentityWithoutCollaborationViews()
     {
         var source = Import(CollaborationXml);
         var semantic = source.SemanticModel;
         var legacy = new DocumentSnapshot(new SemanticModelSnapshot(source.DocumentId, source.Revision, semantic.Elements, semantic.Relationships,
             [new(new("legacy-peer"))], semantic.ScopeMemberships, semantic.ModelProfiles, semantic.ProfileAssignments), source.VisualModel, source.Metadata);
-        var choices = ModelerPresentationViews.GetChoices(legacy);
-        Assert.Equal(2, choices.Length);
-        Assert.Contains(choices, choice => choice.Context == new ProcessScopePresentationContext(new("legacy-peer")));
-        Assert.DoesNotContain(choices, choice => choice.Context is DocumentPresentationContext);
+        var peer = Assert.Single(legacy.SemanticModel.NestedScopes);
+        Assert.Equal("legacy-peer", peer.Id.Value);
+        Assert.Null(peer.ParentScopeId);
+        Assert.Null(peer.OwnerSemanticElementId);
+        var views = Inceptus.DiagramEngine.Bpmn.BpmnPlugin.CreateContributions(new()).PresentationViews;
+        Assert.Empty(views.SelectMany(view => view.Provider.GetContexts(legacy)));
     }
 
     internal static string MainDiagramDi(bool overlap) => $$"""

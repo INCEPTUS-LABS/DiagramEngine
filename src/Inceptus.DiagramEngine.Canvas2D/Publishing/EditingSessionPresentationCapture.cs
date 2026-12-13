@@ -15,7 +15,7 @@ namespace Inceptus.DiagramEngine.Canvas2D.Publishing;
 /// One immutable, read-only Document and final presentation tuple captured from a current
 /// Editing Session generation. The Scene is detached and is never installed into the editor.
 /// </summary>
-public sealed record EditingSessionPresentationCapture
+internal sealed record EditingSessionPresentationCapture
 {
     public EditingSessionPresentationCapture(DocumentSnapshot Document, DocumentScopeId ActiveScopeId,
         EditingSessionGeneration Generation, ProjectedGraph ProjectedGraph, LayoutResult LayoutResult,
@@ -65,7 +65,7 @@ public sealed record EditingSessionPresentationCapture
     }
 }
 
-public enum EditingSessionPresentationCaptureStatus
+internal enum EditingSessionPresentationCaptureStatus
 {
     Succeeded,
     Unavailable,
@@ -73,7 +73,7 @@ public enum EditingSessionPresentationCaptureStatus
     Cancelled,
 }
 
-public sealed record EditingSessionPresentationCaptureResult
+internal sealed record EditingSessionPresentationCaptureResult
 {
     private EditingSessionPresentationCaptureResult(
         EditingSessionPresentationCaptureStatus status,

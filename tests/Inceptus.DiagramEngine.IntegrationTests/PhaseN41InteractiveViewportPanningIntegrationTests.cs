@@ -1,5 +1,5 @@
 using Inceptus.DiagramEngine.Bpmn.Semantics;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.HitTesting;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
@@ -30,10 +30,8 @@ public sealed class PhaseN41InteractiveViewportPanningIntegrationTests
         var offscreenCss = initialScene.ViewportTransform.TransformPoint(remoteCenter);
         Assert.True(offscreenCss.X > harness.SurfaceSize.CssWidth);
         Assert.True(offscreenCss.Y > harness.SurfaceSize.CssHeight);
-        Assert.True(harness.Selection.Select(harness.Item(BpmnSemanticTypes.Task).ItemId));
 
-        var placement = await harness.Controller.TryPlaceAtCssPointAsync(
-            harness.Session,
+        var placement = await harness.PlaceAsync(harness.Item(BpmnSemanticTypes.Task).ItemId,
             offscreenCss);
         await harness.WaitForIdleAsync();
 

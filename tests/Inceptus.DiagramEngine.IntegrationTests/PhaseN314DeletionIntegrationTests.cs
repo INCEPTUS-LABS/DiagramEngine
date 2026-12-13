@@ -1,4 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Canvas2D.Interaction;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
@@ -18,7 +19,7 @@ public sealed class PhaseN314DeletionIntegrationTests
     public async Task EverySupportedFlowNodeAndSequenceFlowExposePluginDeletionActions()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var document = harness.Composition.Document.CaptureSnapshot();
         var supportedTypes = new[]
         {
@@ -39,27 +40,15 @@ public sealed class PhaseN314DeletionIntegrationTests
                 candidate.SemanticElementId == element.Id);
             var body = NodeBody(harness.Scene, visual.Id);
 
-            await harness.Pointer.ContextMenuDocumentPointAsync(
-                harness.Scene,
-                Center(body.Bounds));
-
-            var action = Assert.IsType<
-                Inceptus.DiagramEngine.Bpmn.Blazor.Presentation.DocumentCanvasDeletionContextAction>(
-                harness.Host.CaptureState().ContextMenu?.DeletionAction);
+            var action = await DeletionAtAsync(harness, Center(body.Bounds));
             Assert.Equal(DiagramDeletionTargetKind.Element, action.TargetKind);
             Assert.Equal(element.Id, action.SemanticId);
-            harness.Host.CloseContextMenu();
         }
 
         var connector = ConnectorPath(
             harness.Scene,
             BpmnDemoPipeline.ThirdSequenceFlowVisualId);
-        await harness.Pointer.ContextMenuDocumentPointAsync(
-            harness.Scene,
-            SegmentMiddle(connector));
-        var connectorAction = Assert.IsType<
-            Inceptus.DiagramEngine.Bpmn.Blazor.Presentation.DocumentCanvasDeletionContextAction>(
-            harness.Host.CaptureState().ContextMenu?.DeletionAction);
+        var connectorAction = await DeletionAtAsync(harness, SegmentMiddle(connector));
         Assert.Equal(DiagramDeletionTargetKind.Connection, connectorAction.TargetKind);
         Assert.Equal(BpmnDemoPipeline.ThirdSequenceFlowId, connectorAction.SemanticId);
     }
@@ -68,7 +57,7 @@ public sealed class PhaseN314DeletionIntegrationTests
     public async Task DeleteNodeUndoRedoPreservesExactEffectiveGeometryAndAtomicCascade()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var manualLabel = new NodeLabelVisualOverride(200d, 104d, 260d, 84d);
         var labelUpdate = await harness.Session.ExecuteAsync(
             new UpdateNodeLabelVisualOverrideCommand(
@@ -90,13 +79,10 @@ public sealed class PhaseN314DeletionIntegrationTests
         var body = NodeBody(
             harness.Scene,
             BpmnDemoPipeline.ExclusiveGatewayVisualId);
-        await harness.Pointer.ContextMenuDocumentPointAsync(
-            harness.Scene,
-            Center(body.Bounds));
-
-        var deleted = await harness.Host.ExecuteDeletionContextActionAsync();
-
-        Assert.True(deleted?.IsCommitted);
+        var action = await DeletionAtAsync(harness, Center(body.Bounds));
+        var deleted = await harness.Session.ExecuteAsync(action.Command);
+        Assert.True(deleted.IsCommitted);
+        await harness.IdleAsync();
         var afterDocument = harness.Composition.Document.CaptureSnapshot();
         Assert.Equal(beforeDocument.Revision.Increment(), afterDocument.Revision);
         Assert.Equal(beforeHistory.EntryCount + 1, harness.State.HistoryStatus.EntryCount);
@@ -113,7 +99,7 @@ public sealed class PhaseN314DeletionIntegrationTests
             afterBounds.Keys);
         AssertSurvivingBounds(beforeBounds, afterBounds);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         var undoDocument = harness.Composition.Document.CaptureSnapshot();
         Assert.True(undoDocument.SemanticModel.TryGetElement(
             BpmnDemoPipeline.ExclusiveGatewayId,
@@ -129,7 +115,7 @@ public sealed class PhaseN314DeletionIntegrationTests
             out var restoredLabel));
         Assert.Equal(manualLabel, restoredLabel);
 
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         var redoDocument = harness.Composition.Document.CaptureSnapshot();
         Assert.False(redoDocument.SemanticModel.TryGetElement(
             BpmnDemoPipeline.ExclusiveGatewayId,
@@ -141,7 +127,7 @@ public sealed class PhaseN314DeletionIntegrationTests
     public async Task DeleteConnectionPreservesAndFreesAnchorsForExactN2Reuse()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var automaticConnector = ConnectorPath(
             harness.Scene,
             BpmnDemoPipeline.ThirdSequenceFlowVisualId);
@@ -154,7 +140,7 @@ public sealed class PhaseN314DeletionIntegrationTests
             (source.X + target.X) / 2d,
             Math.Max(0d, Math.Min(source.Y, target.Y) - 60d));
         var manualRoute = new[] { source, bend, target };
-        await BpmnModelerTestComposition.SetRoutingTypeAsync(harness.Session,
+        await NativeBpmnTestPipeline.SetRoutingTypeAsync(harness.Session,
             BpmnDemoPipeline.ThirdSequenceFlowVisualId, ConnectorRoutingType.Manual);
         var routeUpdate = await harness.Session.ExecuteAsync(
             new UpdateConnectionRouteCommand(
@@ -171,13 +157,10 @@ public sealed class PhaseN314DeletionIntegrationTests
         var visual = beforeDocument.VisualModel.VisualStates.Single(candidate =>
             candidate.Id == BpmnDemoPipeline.ThirdSequenceFlowVisualId);
         var connector = ConnectorPath(harness.Scene, visual.Id);
-        await harness.Pointer.ContextMenuDocumentPointAsync(
-            harness.Scene,
-            SegmentMiddle(connector));
-
-        var deleted = await harness.Host.ExecuteDeletionContextActionAsync();
-
-        Assert.True(deleted?.IsCommitted);
+        var action = await DeletionAtAsync(harness, SegmentMiddle(connector));
+        var deleted = await harness.Session.ExecuteAsync(action.Command);
+        Assert.True(deleted.IsCommitted);
+        await harness.IdleAsync();
         var afterDelete = harness.Composition.Document.CaptureSnapshot();
         Assert.False(afterDelete.SemanticModel.TryGetRelationship(relationship.Id, out _));
         Assert.Contains(afterDelete.VisualModel.VisualStates.SelectMany(
@@ -197,7 +180,7 @@ public sealed class PhaseN314DeletionIntegrationTests
         var restored = harness.Composition.Document.CaptureSnapshot();
         Assert.Equal(
             manualRoute.AsEnumerable(),
-            BpmnModelerTestComposition.SavedRoute(restored, visual.Id).Path.AsEnumerable());
+            NativeBpmnTestPipeline.SavedRoute(restored, visual.Id).Path.AsEnumerable());
         Assert.Empty(restored.VisualModel.VisualStates.Single(candidate => candidate.Id == visual.Id).Route);
         Assert.True((await harness.Session.RedoAsync()).IsCommitted);
         await harness.Session.WaitForIdleAsync();
@@ -300,4 +283,20 @@ public sealed class PhaseN314DeletionIntegrationTests
     private static PointD Center(RectD bounds) => new(
         bounds.Left + (bounds.Width / 2d),
         bounds.Top + (bounds.Height / 2d));
+    private static async Task<DiagramDeletionPlan> DeletionAtAsync(NativeSessionFixture fixture, PointD documentPoint)
+    {
+        await using var interaction = new Canvas2DInteractionController(fixture.Session);
+        var result = await interaction.PointerContextMenuAsync(fixture.Scene.ViewportTransform.TransformPoint(documentPoint));
+        var origin = result.TargetOrigin;
+        Assert.NotNull(origin?.SemanticElementId);
+        var document = fixture.Composition.Document.CaptureSnapshot();
+        var request = new DiagramDeletionRequest(document, document.Revision,
+            document.SemanticModel.TryGetElement(origin.SemanticElementId, out _) ? DiagramDeletionTargetKind.Element : DiagramDeletionTargetKind.Connection,
+            origin.SemanticElementId, origin.VisualStateId);
+        var registration = Assert.Single(fixture.Composition.DeletionCatalog.GetMatchingRegistrations(request));
+        var plan = registration.CommandFactory.CreatePlan(request);
+        Assert.True(plan.Succeeded, string.Join(";", plan.Diagnostics));
+        return Assert.IsType<DiagramDeletionPlan>(plan.Plan);
+    }
+
 }

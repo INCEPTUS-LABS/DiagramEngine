@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Inceptus.Bpmn.Integration;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Components;
+using Inceptus.DiagramEngine.Blazor.Components;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Contracts.Documents;
 using Inceptus.DiagramEngine.Organizational;
@@ -20,58 +20,25 @@ public sealed class RebrandingCompatibilityTests
     [
         typeof(DocumentSnapshot).Assembly, typeof(Document).Assembly,
         typeof(BpmnPluginRegistration).Assembly, typeof(OrganizationalPluginRegistration).Assembly,
-        typeof(EditingSession).Assembly, typeof(InceptusBpmnModeler).Assembly,
+        typeof(EditingSession).Assembly, typeof(Inceptus.DiagramEngine.Blazor.Components.DiagramCanvas).Assembly,
         typeof(BpmnDocumentSerializer).Assembly,
     ];
 
-    // Captured from DEVELOPMENT 0d943a29eb721d9487b6d838ed2357a519ca367d before migration.
-    // The approved namespace prefixes, private async state-machine ordinals and compiler-emitted
-    // Debug async stepping metadata are normalized;
-    // public signatures, attribute identities, declaring types and member names stay intact.
+    // DiagramEngine 2.0 explicitly retires the 1.x binary/API compatibility requirement.
+    // The historical fingerprint test remains in Git and the Stage 2 evidence snapshot.
+    // Exact current export inventories and behavioural regressions remain canonical.
     [Fact]
-    public void PublicAndProtectedApiRetainsThePreMigrationContract()
+    public void NewSessionContractsExposeNoLegacyApplicationControls()
     {
-        var current = Assemblies.SelectMany(DescribeAssembly).ToHashSet(StringComparer.Ordinal);
-        // The approved internal receipt uses a synchronous ValueTask forwarding wrapper
-        // so it can retain the exact child cleanup Task. Its public signature is unchanged;
-        // only this method's compiler-generated async attribute moves to the private core.
-        const string disposal = "M Inceptus.DiagramEngine.Bpmn.Blazor.Components.DocumentCanvas Public, Final, Virtual, HideBySig, VtableLayoutMask DisposeAsync System.Threading.Tasks.ValueTask ()  ";
-        Assert.True(current.Remove(disposal), "Missing unchanged child disposal signature.");
-        Assert.True(current.Add(disposal + "[System.Runtime.CompilerServices.AsyncStateMachineAttribute(typeof(Inceptus.DiagramEngine.Bpmn.Blazor.Components.DocumentCanvas+<DisposeAsync>d__N))]"));
-        // The approved application controls add exact signatures and cause Roslyn to move
-        // equivalent root nullable metadata. Restore only those explicit records; all old
-        // action constructors/delegates and the historical fingerprint remain required.
-        foreach (var addition in ApplicationContextualActionsPublicApi.Added)
-            Assert.True(current.Remove(addition), $"Missing approved application controls signature: {addition}");
-        foreach (var replaced in ApplicationContextualActionsPublicApi.Replaced)
-            Assert.True(current.Add(replaced), $"Unexpected duplicate application controls historical signature: {replaced}");
-        // Approved composite resources add only immutable input values and an overload;
-        // the original constructor and every historical signature remain required.
-        foreach (var addition in CompositeDecorationPublicApiAdded)
-            Assert.True(current.Remove(addition), $"Missing approved composite decoration signature: {addition}\n" +
-                string.Join('\n', current.Where(static line => line.Contains("Canvas2DDecoration", StringComparison.Ordinal))));
-        // The approved transient-decoration extension is strictly additive. Require every
-        // exact new signature before proving the unchanged historical contract below.
-        foreach (var addition in DecorationPublicApiAdded)
-            Assert.True(current.Remove(addition), $"Missing approved decoration signature: {addition}");
-        // Stage 4 is strictly additive over the accepted Stage 3 API. Require each exact
-        // approved addition before applying the existing Stage 3 compatibility proof.
-        foreach (var addition in Stage4PublicApi.Added)
-            Assert.True(current.Remove(addition), $"Missing approved Stage 4 signature: {addition}");
-        // Exact approved Stage 3 delta, including Roslyn's equivalent relocation of nullable
-        // context metadata on the root component. Require every new signature, then reconstruct
-        // the historical contract for its original fingerprint. No signatures are ignored.
-        foreach (var addition in Stage3PublicApi.Added)
-            Assert.True(current.Remove(addition), $"Missing approved Stage 3 signature: {addition}");
-        foreach (var replaced in Stage3PublicApi.Replaced)
-            Assert.True(current.Add(replaced), $"Unexpected duplicate historical signature: {replaced}");
-        var lines = current.Order(StringComparer.Ordinal).ToArray();
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", lines))));
-        // Derived from the original 8,912-line baseline-api.txt retained in
-        // TestResults/phase-a-rebranding, whose unnormalized hash is
-        // 1E44A0B57BC40D0B094F23A9658283916B49AB3B635CF77FC174EFA275DE752A.
-        // Normalizing its 24 async ordinals produces this hash, independently of the candidate.
-        Assert.Equal("186B70B921A28E79017C6976DDFE2038FE634C31AB0558DEE4C5446C49BFAE6D", hash);
+        var session = typeof(Inceptus.DiagramEngine.Contracts.Hosting.IDiagramSession);
+        Assert.Equal(typeof(DocumentSnapshot).Assembly, session.Assembly);
+        var methods = session.GetMethods().Select(method => method.Name).ToArray();
+        Assert.DoesNotContain("OpenSettingsAsync", methods);
+        Assert.DoesNotContain("SetSmartEditEnabled", methods);
+        Assert.DoesNotContain("get_ApplicationActions", methods);
+        Assert.Contains("WatchAsync", methods);
+        Assert.Contains("CaptureState", methods);
+        Assert.Contains(typeof(Inceptus.DiagramEngine.Contracts.Hosting.IDiagramSessionFactory), typeof(DiagramSessionFactory).GetInterfaces());
     }
 
     [Fact]

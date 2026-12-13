@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -12,7 +12,7 @@ using Inceptus.DiagramEngine.Contracts.Projection;
 using Inceptus.DiagramEngine.Contracts.Properties;
 using Inceptus.DiagramEngine.Contracts.Routing;
 using Inceptus.DiagramEngine.Contracts.Visuals;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
+
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -106,7 +106,7 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
     [Fact]
     public async Task DemoProjectsAndRoutesEveryFlowThroughItsExplicitOwnedRoleAnchor()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var document = harness.Composition.Document.CaptureSnapshot();
         var graph = Assert.IsType<ProjectedGraph>(harness.State.ProjectedGraph);
         var routing = Assert.IsType<RoutingResult>(harness.State.RoutingResult);
@@ -198,7 +198,7 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
         bool canAddSource,
         bool canAddTarget)
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         var body = NodeBody(harness.Scene, visualStateId);
 
@@ -224,22 +224,17 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
             item.Origin.StableSourceKey?.StartsWith(
                 $"resize-edge-zone:{ResizeRole(actionSide)}:",
                 StringComparison.Ordinal) == true);
-        await harness.Pointer.ContextMenuDocumentPointAsync(
-            selectedScene,
-            EdgePoint(body.Bounds, actionSide, 0.15d));
+        var context = await interaction.PointerContextMenuAsync(selectedScene.ViewportTransform.TransformPoint(EdgePoint(body.Bounds, actionSide, 0.15d)));
         var action = Assert.IsType<Canvas2DConnectorAnchorContextAction>(
-            harness.Host.CaptureState().ContextMenu?.ConnectorAnchorAction);
+            context.ConnectorAnchorContextAction);
         Assert.Equal(Canvas2DConnectorAnchorContextActionKind.AddAnchor, action.Kind);
         Assert.Equal(canAddSource, action.CanAdd(ConnectorAnchorRole.Source));
         Assert.Equal(canAddTarget, action.CanAdd(ConnectorAnchorRole.Target));
-        harness.Host.CloseContextMenu();
 
         var usedHandle = handles[0];
-        await harness.Pointer.ContextMenuDocumentPointAsync(
-            selectedScene,
-            Center(usedHandle.Bounds));
+        var deletionContext = await interaction.PointerContextMenuAsync(harness.Scene.ViewportTransform.TransformPoint(Center(usedHandle.Bounds)));
         var delete = Assert.IsType<Canvas2DConnectorAnchorContextAction>(
-            harness.Host.CaptureState().ContextMenu?.ConnectorAnchorAction);
+            deletionContext.ConnectorAnchorContextAction);
         Assert.Equal(Canvas2DConnectorAnchorContextActionKind.DeleteAnchor, delete.Kind);
         Assert.False(delete.CanDelete);
     }
@@ -247,7 +242,7 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
     [Fact]
     public async Task AddingUnusedGatewayAnchorRedistributesRoutesWithoutChangingBindings()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var before = harness.Composition.Document.CaptureSnapshot();
         var stateBefore = harness.State;
         var approvedBefore = Route(stateBefore, BpmnDemoPipeline.ThirdSequenceFlowId);
@@ -300,7 +295,7 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
             harness.State.DocumentRevision.Value);
         Assert.Equal(historyBefore.EntryCount + 1, harness.State.HistoryStatus.EntryCount);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal(
             approvedBefore.Path.AsEnumerable(),
             Route(harness.State, BpmnDemoPipeline.ThirdSequenceFlowId).Path.AsEnumerable());
@@ -313,7 +308,7 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
                 BpmnDemoPipeline.ExclusiveGatewayVisualId).ConnectorAnchors,
             anchor => anchor.Id == insertedId);
 
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.Contains(
             Visual(
                 harness.Composition.Document.CaptureSnapshot(),
@@ -328,7 +323,7 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
     [Fact]
     public async Task ReferencedBpmnAnchorCannotBeRemovedOrDetachItsSequenceFlow()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var before = harness.Composition.Document.CaptureSnapshot();
         var stateBefore = harness.State;
 
@@ -353,7 +348,7 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
     [Fact]
     public async Task AnchorAndFlowCreationRemainThreeIndependentHistoryOperations()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var sourceAnchorId = new ConnectorAnchorId("test:bpmn:m321:history:source");
         var targetAnchorId = new ConnectorAnchorId("test:bpmn:m321:history:target");
         var flowId = new SemanticElementId("test:bpmn:m321:history:flow");
@@ -396,7 +391,7 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
         Assert.Equal(sourceAnchorId, Visual(created, flowVisualId).SourceAnchorId);
         Assert.Equal(targetAnchorId, Visual(created, flowVisualId).TargetAnchorId);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         var withoutFlow = harness.Composition.Document.CaptureSnapshot();
         Assert.False(withoutFlow.SemanticModel.TryGetRelationship(flowId, out _));
         Assert.Contains(
@@ -406,7 +401,7 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
             Visual(withoutFlow, BpmnDemoPipeline.EndEventVisualId).ConnectorAnchors,
             anchor => anchor.Id == targetAnchorId);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         var withoutTarget = harness.Composition.Document.CaptureSnapshot();
         Assert.DoesNotContain(
             Visual(withoutTarget, BpmnDemoPipeline.EndEventVisualId).ConnectorAnchors,
@@ -415,16 +410,16 @@ public sealed class PhaseM321BpmnConnectorAnchorBindingIntegrationTests
             Visual(withoutTarget, BpmnDemoPipeline.TaskVisualId).ConnectorAnchors,
             anchor => anchor.Id == sourceAnchorId);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.DoesNotContain(
             Visual(
                 harness.Composition.Document.CaptureSnapshot(),
                 BpmnDemoPipeline.TaskVisualId).ConnectorAnchors,
             anchor => anchor.Id == sourceAnchorId);
 
-        await harness.Host.RedoAsync();
-        await harness.Host.RedoAsync();
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
+        await harness.RedoAsync();
+        await harness.RedoAsync();
         var redone = harness.Composition.Document.CaptureSnapshot();
         Assert.True(redone.SemanticModel.TryGetRelationship(flowId, out _));
         Assert.Equal(sourceAnchorId, Visual(redone, flowVisualId).SourceAnchorId);

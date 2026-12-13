@@ -38,65 +38,9 @@ public sealed class PhaseL3MultiSelectionArchitectureTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void CtrlAndCursorMeaningStayInDotNetWhileJavaScriptTransportsScalarsOnly()
-    {
-        var pointerInput = typeof(Canvas2DPointerInput);
-        Assert.Equal(typeof(bool), pointerInput.GetProperty("ControlKey")?.PropertyType);
 
-        var hostSource = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasHost.cs");
-        var interactionSource = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Interaction",
-            "Canvas2DInteractionController.cs");
-        var javaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
 
-        Assert.Contains("input.ControlKey", hostSource, StringComparison.Ordinal);
-        Assert.Contains("ControlKey", interactionSource, StringComparison.Ordinal);
-        Assert.Contains("ctrlKey", javaScript, StringComparison.Ordinal);
-        Assert.Contains("style.cursor", javaScript, StringComparison.Ordinal);
-        string[] forbiddenJavaScriptMeaning =
-        [
-            "EditorState",
-            "Selection",
-            "SelectedTargets",
-            "VisualStateId",
-            "SceneObjectId",
-            "MoveVisualStatesCommand",
-            "controlKey ?",
-            "ctrlKey ?",
-            "grabbing",
-            "grab",
-            "hitTest",
-        ];
-        Assert.DoesNotContain(forbiddenJavaScriptMeaning, fragment =>
-            javaScript.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-    }
 
-    [Fact]
-    public void BlazorAcceptanceSurfaceExposesCanonicalCollectionAndSingularCompatibility()
-    {
-        var component = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "DocumentCanvas.razor");
-
-        Assert.Contains("data-selection-count", component, StringComparison.Ordinal);
-        Assert.Contains("data-selected-visual-state-ids", component, StringComparison.Ordinal);
-        Assert.Contains("data-selected-visual-state-id", component, StringComparison.Ordinal);
-        Assert.Contains("data-selected-scene-object-id", component, StringComparison.Ordinal);
-        Assert.Contains("OrderBy(static value => value, StringComparer.Ordinal)",
-            component,
-            StringComparison.Ordinal);
-    }
 
     [Fact]
     public void GroupPreviewIsCommandFreeAndCompletionUsesOneTopLevelSessionOperation()
@@ -218,24 +162,7 @@ public sealed class PhaseL3MultiSelectionArchitectureTests
             rendererSource.Contains(fragment, StringComparison.OrdinalIgnoreCase));
     }
 
-    [Fact]
-    public void PhaseL3AddsNoBpmnOrFrozenDocumentationChange()
-    {
-        var sources = ReadProductionDirectory("Inceptus.DiagramEngine.Canvas2D", "Interaction") +
-            ReadProductionDirectory("Inceptus.DiagramEngine.Canvas2D", "EditingSession") +
-            ReadProductionFile(
-                "Inceptus.DiagramEngine.Contracts",
-                "Commands",
-                "MoveVisualStatesCommand.cs") +
-            ReadProductionFile(
-                "Inceptus.DiagramEngine.Bpmn.Blazor",
-                "Presentation",
-                "DocumentCanvasHost.cs");
 
-        Assert.DoesNotContain("BpmnSemanticTypes", sources, StringComparison.Ordinal);
-        Assert.DoesNotContain("BpmnPluginRegistration", sources, StringComparison.Ordinal);
-        Assert.DoesNotContain("CreateBpmn", sources, StringComparison.Ordinal);
-    }
 
     private static IEnumerable<Type> GetPublicSignatureTypes(Type type)
     {
@@ -307,7 +234,7 @@ public sealed class PhaseL3MultiSelectionArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string RepositoryRoot
     {

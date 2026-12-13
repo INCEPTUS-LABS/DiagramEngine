@@ -1,8 +1,9 @@
 using System.Collections.Immutable;
 using System.Text.Json;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Contracts.Properties;
+using Inceptus.DiagramEngine.Demo.Demo;
+
+
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Layout;
 using Inceptus.DiagramEngine.Bpmn.Routing;
@@ -24,7 +25,7 @@ using Inceptus.DiagramEngine.Runtime.Commands;
 using Inceptus.DiagramEngine.Runtime.Documents;
 using Inceptus.DiagramEngine.Runtime.Layout;
 using Inceptus.DiagramEngine.Runtime.Routing;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
+
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -104,16 +105,13 @@ public sealed class PhaseA21ElementTypeSwitchingIntegrationTests
         var before = test.Composition.Document.CaptureSnapshot();
         var target = BpmnElementTypeSwitching.GetSwitchableTypes(originalType).First(type => type != originalType);
         Assert.True((await test.Session.UpdateEditorStateAsync(new EditorStateSnapshot(selection: [ElementVisualId]))).Succeeded);
-        var properties = Assert.IsType<DocumentCanvasPropertySnapshot>(await test.Host.OpenPropertiesAsync(ElementVisualId));
-        var draft = new DocumentCanvasPropertiesDraft(properties) { TypeIdValue = target.Value };
-        test.Host.UpdatePropertiesFormState(true, ElementVisualId, draft.IsDirty);
-        var applied = await test.Host.ApplyPropertiesAsync(draft);
-        Assert.Equal(DocumentCanvasPropertiesApplyStatus.Committed, applied.Status);
+        Assert.Contains(target, test.Inspect(ElementVisualId).AllowedTypes);
+        await test.ApplyAsync(ElementVisualId, new Inceptus.DiagramEngine.Contracts.Hosting.PropertyPatch(
+            System.Collections.Immutable.ImmutableDictionary<string, PropertyValue>.Empty, target));
         await DrainAsync(test);
-        var refreshed = Assert.IsType<DocumentCanvasPropertySnapshot>(applied.Authoritative);
-        Assert.Equal(target, refreshed.TypeId);
-        Assert.Equal(ElementId, refreshed.SemanticId);
-        Assert.Equal(ElementVisualId, refreshed.VisualStateId);
+        var refreshed = test.Inspect(ElementVisualId);
+        Assert.Equal("bpmn:properties/" + target.Value, refreshed.SchemaId);
+        Assert.Equal(ElementId, test.Composition.Document.VisualModel.VisualStates.Single(v => v.Id == ElementVisualId).SemanticElementId);
         var switched = test.Composition.Document.CaptureSnapshot();
         AssertPreserved(before, switched);
 
@@ -122,8 +120,8 @@ public sealed class PhaseA21ElementTypeSwitchingIntegrationTests
         var imported = NativeDocumentSerializer.Import(bytes.AsMemory(), test.Composition.Configuration.ConnectorAnchorPolicyProvider);
         Assert.True(imported.Succeeded, string.Join("; ", imported.Diagnostics.Select(diagnostic => diagnostic.Message)));
         Assert.Equal(switched, imported.Document!.CaptureSnapshot());
-        await using var reopened = await HostHarness.CreateAsync(
-            await new BpmnModelerCompositionFactory(initialDocument: imported.Document.CaptureSnapshot()).CreateAsync());
+        await using var reopened = await NativeSessionFixture.CreateAsync(
+            await NativeBpmnTestPipeline.CreateAsync(imported.Document.CaptureSnapshot()));
         Assert.Equal(target, Element(reopened.Composition.Document.CaptureSnapshot()).TypeId);
         Assert.Equal(Markers(test), Markers(reopened));
         Assert.Equal(0, reopened.State.HistoryStatus.EntryCount);
@@ -132,7 +130,7 @@ public sealed class PhaseA21ElementTypeSwitchingIntegrationTests
     [Fact]
     public async Task InactiveNestedBoundarySwitchPreservesItsParentScopeAttachmentAndRoutes()
     {
-        await using var test = await HostHarness.CreateAsync();
+        await using var test = await NativeSessionFixture.CreateAsync();
         var before = test.Composition.Document.CaptureSnapshot();
         var id = BpmnDemoPipeline.ProcessOrderReviewTimeoutEventId;
         var original = before.SemanticModel.Elements.Single(element => element.Id == id);
@@ -187,7 +185,7 @@ public sealed class PhaseA21ElementTypeSwitchingIntegrationTests
         Assert.Equal((0, 0, 0), (probe.LayoutCalls, probe.RoutingCalls, probe.RouteRepairs));
     }
 
-    private static async Task SwitchAsync(HostHarness test, SemanticTypeId type)
+    private static async Task SwitchAsync(NativeSessionFixture test, SemanticTypeId type)
     {
         var snapshot = test.Composition.Document.CaptureSnapshot();
         var result = await test.Session.ExecuteAsync(new ChangeBpmnElementTypeCommand(
@@ -197,7 +195,7 @@ public sealed class PhaseA21ElementTypeSwitchingIntegrationTests
         Assert.Equal(EditingSessionStatus.Ready, test.State.Status);
     }
 
-    private static async Task DrainAsync(HostHarness test)
+    private static async Task DrainAsync(NativeSessionFixture test)
     {
         await CommandProcessor.WaitForEventDispatchIdleAsync(test.Composition.Document).WaitAsync(TimeSpan.FromSeconds(10));
         await test.Session.WaitForIdleAsync();
@@ -241,7 +239,7 @@ public sealed class PhaseA21ElementTypeSwitchingIntegrationTests
         Assert.Equal(before.Metadata.ExtensionProperties, after.Metadata.ExtensionProperties);
     }
 
-    private static (Canvas2DSceneGeometry Geometry, Canvas2DSceneStyle Style)[] Markers(HostHarness test) => test.Scene.Items
+    private static (Canvas2DSceneGeometry Geometry, Canvas2DSceneStyle Style)[] Markers(NativeSessionFixture test) => test.Scene.Items
         .Where(item => item.Layer == Canvas2DSceneLayer.Decoration && item.Origin.VisualStateId == ElementVisualId &&
             item.Origin.Categories.HasFlag(Canvas2DSceneOriginCategory.RegisteredExtension))
         .Select(item => (item.Geometry, item.Style)).ToArray();
@@ -267,7 +265,7 @@ public sealed class PhaseA21ElementTypeSwitchingIntegrationTests
     private static ConnectorAnchorId SourceAnchor(SemanticElementId id) => new(id.Value + ":source");
     private static ConnectorAnchorId TargetAnchor(SemanticElementId id) => new(id.Value + ":target");
 
-    private static async Task<HostHarness> CreateAsync(SemanticTypeId type, PipelineProbe probe)
+    private static async Task<NativeSessionFixture> CreateAsync(SemanticTypeId type, PipelineProbe probe)
     {
         var boundary = BpmnBoundaryEventSemanticTypes.IsBoundaryEvent(type);
         var selected = type == BpmnSemanticTypes.Task
@@ -304,7 +302,7 @@ public sealed class PhaseA21ElementTypeSwitchingIntegrationTests
         var snapshot = new DocumentSnapshot(new SemanticModelSnapshot(DocumentId, DocumentRevision.Zero, elements, relationships),
             new VisualModelSnapshot(DocumentId, DocumentRevision.Zero, visuals),
             new DocumentMetadataSnapshot(DocumentId, DocumentRevision.Zero));
-        var composition = await new BpmnModelerCompositionFactory(initialDocument: snapshot).CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateAsync(snapshot);
         var source = composition.Configuration;
         var configuration = new EditingSessionConfiguration(source.ProjectionEngine,
             new LayoutEngine([new LayoutAlgorithmRegistration(source.LayoutAlgorithmId, probe)]), source.LayoutAlgorithmId,
@@ -313,8 +311,7 @@ public sealed class PhaseA21ElementTypeSwitchingIntegrationTests
             source.InitialEditorState, source.CommandHandlers, source.CommandValidators, source.HistoryPolicies,
             source.DocumentChangedSubscribers, source.ConnectorAnchorPolicyProvider, source.ModelProfileCatalog,
             source.InitialModelProfileViewState, source.RoutingInputPreparer);
-        return await HostHarness.CreateAsync(new DocumentCanvasComposition(composition.Document, configuration,
-            composition.PropertiesSchemaCatalog, spatialEditPlanners: composition.SpatialEditPlanners));
+        return await NativeSessionFixture.CreateAsync(composition with { Configuration = configuration });
     }
 
     private static VisualStateSnapshot Node(SemanticElementId id, PointD point, SizeD size,

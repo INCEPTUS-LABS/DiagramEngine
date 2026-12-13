@@ -1,5 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Contracts.Commands;
 using Inceptus.DiagramEngine.Contracts.EditorState;
@@ -113,7 +113,7 @@ public sealed class ManualRoutePointHistoryIntegrationTests
         var opened = NativeDocumentSerializer.Import(NativeDocumentSerializer.Export(saved).AsMemory());
         Assert.True(opened.Succeeded);
         await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync(
-            BpmnModelerComposition.Create(opened.Document!));
+            NativeBpmnTestPipeline.Create(opened.Document!));
         Assert.Equal(saved, test.Snapshot);
         Assert.Equal(new HistoryStatus(0, false, false), test.State.HistoryStatus);
         var before = Route(test, id);
@@ -141,7 +141,7 @@ public sealed class ManualRoutePointHistoryIntegrationTests
         test.Snapshot.VisualModel.VisualStates.Single(visual => visual.SemanticElementId == BpmnDemoPipeline.ThirdSequenceFlowId).Id;
 
     private static ConnectorRoutingRecord Route(PhaseA122PanSceneReuseIntegrationTests.Fixture test, VisualStateId id) =>
-        BpmnModelerTestComposition.SavedRoute(test.Snapshot, id);
+        NativeBpmnTestPipeline.SavedRoute(test.Snapshot, id);
 
     private static UpdateConnectionRouteCommand Edit(PhaseA122PanSceneReuseIntegrationTests.Fixture test,
         VisualStateId id, params PointD[] points) => new(test.Snapshot.DocumentId, test.Snapshot.Revision, id,

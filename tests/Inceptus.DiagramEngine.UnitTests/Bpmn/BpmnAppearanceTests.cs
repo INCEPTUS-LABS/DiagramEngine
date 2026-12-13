@@ -1,5 +1,4 @@
 using Inceptus.DiagramEngine.Bpmn.Appearance;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
 using Inceptus.DiagramEngine.Contracts.Metadata;
 using Inceptus.DiagramEngine.Contracts.Primitives;
 using Inceptus.DiagramEngine.Contracts.Properties;
@@ -33,47 +32,6 @@ public sealed class BpmnAppearanceTests
         Assert.Equal("#E7EFF8", resolved.Colours["task"].Background);
         Assert.Contains(key, resolved.InvalidKeys);
         Assert.Equal(raw, metadata.ExtensionProperties[key].TextValue);
-    }
-
-    [Fact]
-    public void AppearanceDraftRetainsBothSchemesAndResetIsExplicitAndLocal()
-    {
-        var unknown = new KeyValuePair<string, PropertyValue>("bpmn:appearance.mixed.future.fill", PropertyValue.FromText("future"));
-        var metadata = Metadata(unknown);
-        var draft = new DocumentCanvasAppearanceDraft(metadata);
-        draft.Set("task", "background", "#112233");
-        draft.SelectScheme("mixed");
-        draft.Set("task", "text", "#445566");
-        draft.SelectScheme("white");
-        Assert.Equal("#112233", draft.Get("task", "background"));
-        draft.RestorePreset();
-        Assert.Equal("#ffffff", draft.Get("task", "background"));
-        draft.SelectScheme("mixed");
-        Assert.Equal("#445566", draft.Get("task", "text"));
-        Assert.Single(metadata.ExtensionProperties);
-        Assert.DoesNotContain(draft.CreateChanges(), entry => entry.Key == unknown.Key);
-        Assert.DoesNotContain(draft.CreateChanges(), entry => entry.Value is null);
-    }
-
-    [Fact]
-    public void AppearanceUnknownVersionIsReadOnlyAndUnknownSchemeRequiresExplicitReplacement()
-    {
-        var unknown = Metadata(new(BpmnAppearanceSettings.VersionKey, PropertyValue.FromInteger(2)),
-            new(BpmnAppearanceSettings.SchemeKey, PropertyValue.FromText("mixed")));
-        var draft = new DocumentCanvasAppearanceDraft(unknown);
-        draft.SelectScheme("mixed");
-        draft.Set("task", "background", "#112233");
-        draft.RestorePreset();
-        Assert.False(draft.CanEdit);
-        Assert.Empty(draft.CreateChanges());
-        Assert.Equal("white", draft.Scheme);
-        draft = new(Metadata(new KeyValuePair<string, PropertyValue>(BpmnAppearanceSettings.SchemeKey, PropertyValue.FromText("future"))));
-        Assert.True(draft.CanEdit);
-        Assert.Empty(draft.CreateChanges());
-        draft.Set("task", "border", "#123456");
-        Assert.DoesNotContain(draft.CreateChanges(), entry => entry.Key == BpmnAppearanceSettings.SchemeKey);
-        draft.SelectScheme("white");
-        Assert.Contains(draft.CreateChanges(), entry => entry.Key == BpmnAppearanceSettings.SchemeKey && entry.Value!.TextValue == "white");
     }
 
     private static DocumentMetadataSnapshot Metadata(params KeyValuePair<string, PropertyValue>[] values) =>

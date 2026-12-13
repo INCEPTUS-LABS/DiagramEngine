@@ -1,6 +1,6 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Xml.Linq;
 using Inceptus.Bpmn.Integration;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Contracts.Documents;
@@ -307,7 +307,7 @@ public sealed partial class BpmnStandardConverterTests
         """ + content + "</definitions>";
     internal static IConnectorRoutingStatePreparer Preparer()
     {
-        var configuration = BpmnModelerComposition.Create(DocumentFactory.CreateEmpty(new("converter:preparation")).Document!).Configuration;
+        var configuration = NativeBpmnTestPipeline.Create(DocumentFactory.CreateEmpty(new("converter:preparation")).Document!).Configuration;
         return new ConnectorRoutingStatePreparer(configuration, new Canvas2DTextLayoutServiceTests.FixedAdvanceTextMetricsService(), StableRoutingPreparationTests.Fixture.CreateRequest);
     }
     internal const string CollaborationXml = """

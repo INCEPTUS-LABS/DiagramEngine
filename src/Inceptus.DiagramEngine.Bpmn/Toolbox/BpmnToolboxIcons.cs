@@ -9,7 +9,13 @@ public static class BpmnToolboxIcons
     {
         ArgumentNullException.ThrowIfNull(iconKey);
         var svg = new StringBuilder("<svg width=\"26\" height=\"26\" viewBox=\"0 0 32 32\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\">");
-        if (iconKey.Contains("gateway", StringComparison.Ordinal))
+        if (iconKey.Contains("sequence-flow", StringComparison.Ordinal) || iconKey.Contains("message-flow", StringComparison.Ordinal))
+        {
+            svg.Append(iconKey.Contains("message", StringComparison.Ordinal)
+                ? "<circle cx=\"4\" cy=\"16\" r=\"2\"/><path d=\"M6 16h18\" stroke-dasharray=\"3 2\"/><path d=\"m23 12 6 4-6 4Z\"/>"
+                : "<path d=\"M2 16h25m-7-5 8 5-8 5Z\"/>");
+        }
+        else if (iconKey.Contains("gateway", StringComparison.Ordinal))
         {
             svg.Append("<path d=\"M16 2 30 16 16 30 2 16Z\" fill=\"#fff4cc\" stroke=\"#c88a08\"/>");
             svg.Append(iconKey.Contains("parallel", StringComparison.Ordinal) ? "<path d=\"M16 9v14M9 16h14\"/>" :
@@ -20,6 +26,7 @@ public static class BpmnToolboxIcons
         else if (iconKey.Contains("event", StringComparison.Ordinal))
         {
             svg.Append(iconKey.Contains("end", StringComparison.Ordinal) ? "<circle cx=\"16\" cy=\"16\" r=\"13\" fill=\"#fee2e2\" stroke=\"#dc2626\" stroke-width=\"3\"/>" :
+                iconKey.Contains("start", StringComparison.Ordinal) ? "<circle cx=\"16\" cy=\"16\" r=\"13\" fill=\"#ecfdf5\" stroke=\"#15803d\"/>" :
                 "<circle cx=\"16\" cy=\"16\" r=\"13\" fill=\"#f8fafc\"/><circle cx=\"16\" cy=\"16\" r=\"10\"/>");
             if (iconKey.Contains("message", StringComparison.Ordinal))
                 svg.Append(iconKey.Contains("throw", StringComparison.Ordinal) ? "<path d=\"M10 12h12v8H10Zm0 0 6 5 6-5\" fill=\"#64748b\"/>" : "<path d=\"M10 12h12v8H10Zm0 0 6 5 6-5\" fill=\"white\"/>");

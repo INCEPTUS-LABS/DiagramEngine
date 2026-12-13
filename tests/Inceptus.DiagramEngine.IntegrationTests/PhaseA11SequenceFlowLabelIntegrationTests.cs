@@ -1,7 +1,8 @@
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Contracts.Publishing;
 using System.IO.Compression;
 using System.Text;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Publishing;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -165,7 +166,7 @@ public sealed class PhaseA11SequenceFlowLabelIntegrationTests
         await test.ExecuteAsync(new AddConnectorAnchorCommand(test.Id, test.Revision, source.Id,
             new ConnectorAnchorId("a11:redistributed"), existing.Side, ConnectorAnchorRole.Source, 0));
         test.AssertAutomatic(flow);
-        await BpmnModelerTestComposition.SetRoutingTypeAsync(test.Session, test.Visual(flow).Id, ConnectorRoutingType.Manual);
+        await NativeBpmnTestPipeline.SetRoutingTypeAsync(test.Session, test.Visual(flow).Id, ConnectorRoutingType.Manual);
         var route = test.Path(flow);
         foreach (var bends in new PointD[][]
                  {
@@ -242,7 +243,7 @@ public sealed class PhaseA11SequenceFlowLabelIntegrationTests
         var secondPool = new SemanticElementId("a11:pool-b");
         await test.ExecuteAsync(new CreateOrganizationalPoolCommand(test.Id, test.Revision, secondPool,
             test.State.ActiveScopeId, OrganizationalPoolCreationMode.Empty, "Other"));
-        await BpmnModelerTestComposition.AssignSharedParticipantAsync(test.ExecuteAsync, () => test.Snapshot, pool, secondPool);
+        await NativeBpmnTestPipeline.AssignSharedParticipantAsync(test.ExecuteAsync, () => test.Snapshot, pool, secondPool);
         await test.ExecuteAsync(new AssignOrganizationalElementCommand(test.Id, test.Revision, target, secondPool));
         test.AssertAutomatic(id); // cross Pool
         var beforeView = test.Snapshot;
@@ -340,7 +341,7 @@ public sealed class PhaseA11SequenceFlowLabelIntegrationTests
             ModelProfileElementViewStateSnapshot.Empty);
         Assert.True(captured.Succeeded, Diagnostics(captured.Diagnostics));
         var capture = captured.Capture!;
-        var builder = new PublishedProcessPackageBuilder(new BpmnPublishedTokenRoleClassifier(), new BpmnPublishedNodeDataMapper());
+        var builder = new PublishedProcessPackageBuilder(new BpmnPublishedTokenRoleClassifier(), Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create(), new BpmnPublishedNodeDataMapper());
         var result = builder.Build(capture);
         Assert.True(result.Succeeded, Diagnostics(result.Diagnostics));
         var package = result.Package!;
@@ -429,7 +430,7 @@ public sealed class PhaseA11SequenceFlowLabelIntegrationTests
     private static string Diagnostics(IEnumerable<Inceptus.DiagramEngine.Contracts.Diagnostics.Diagnostic> diagnostics) =>
         string.Join(Environment.NewLine, diagnostics.Select(static item => $"{item.Code}: {item.Message}"));
 
-    private sealed class Fixture(DocumentCanvasComposition composition, Canvas2DRenderer renderer, EditingSession session) : IAsyncDisposable
+    private sealed class Fixture(NativePipelineFixture composition, Canvas2DRenderer renderer, EditingSession session) : IAsyncDisposable
     {
         internal EditingSession Session => session;
         internal DocumentSnapshot Snapshot => composition.Document.CaptureSnapshot();
@@ -499,7 +500,7 @@ public sealed class PhaseA11SequenceFlowLabelIntegrationTests
             var peer = new SemanticElementId(pool.Value + ":peer");
             await ExecuteAsync(new CreateOrganizationalPoolCommand(Id, Revision, peer,
                 State.ActiveScopeId, OrganizationalPoolCreationMode.Empty, "Peer lane"));
-            await BpmnModelerTestComposition.AssignSharedParticipantAsync(ExecuteAsync, () => Snapshot, pool, peer);
+            await NativeBpmnTestPipeline.AssignSharedParticipantAsync(ExecuteAsync, () => Snapshot, pool, peer);
             var regions = Snapshot.VisualModel.RoutingScopes!.Value.Single(scope => scope.ScopeId == State.ActiveScopeId).Geometry.Regions;
             var height = regions.Single(region => region.ContainerSemanticElementId == pool).ExpandedHeight;
             var peerRegion = regions.Single(region => region.ContainerSemanticElementId == peer);
@@ -516,14 +517,14 @@ public sealed class PhaseA11SequenceFlowLabelIntegrationTests
         }
         internal static async Task<Fixture> CreateAsync()
         {
-            var composition = await BpmnModelerTestComposition.CreateDemoAsync();
-            var renderer = new Canvas2DRenderer(new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
+            var renderer = new Canvas2DRenderer(new NativeRecordingRenderExecution(),
                 new Canvas2DRendererConfiguration(fontResources:
                     [new Canvas2DFontResource("org.dejavu.DejaVuSans", "2.37", "DejaVu Sans", "fonts/DejaVuSans-2.37.ttf", 400, TextFontStyle.Normal)],
                     defaultFontFamily: "DejaVu Sans"));
             Assert.True((await renderer.InitializeAsync("a11", new Canvas2DSurfaceSize(1400, 900, 1))).Succeeded);
-            composition = BpmnModelerTestComposition.WithDocument(composition,
-                await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+            composition = NativeBpmnTestPipeline.WithDocument(composition,
+                await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
             var attached = await EditingSession.AttachAsync(composition.Document, renderer, composition.Configuration);
             Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
             return new Fixture(composition, renderer, attached.Session!);

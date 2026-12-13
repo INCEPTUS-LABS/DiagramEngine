@@ -1,4 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Layout;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -19,7 +20,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [InlineData(true)]
     public async Task DeclaredPinnedInsertionRetainsEveryOldGeometryAndExactUndoRedo(bool compound)
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -119,7 +120,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [InlineData("wrong-scope")]
     public async Task UnprovenOrIncompatibleInsertionUsesSafeFullLayout(string scenario)
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -183,7 +184,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task AttachedBoundaryInsertionCannotBeCarriedAsAnIndependentPinnedNode()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);

@@ -99,9 +99,11 @@ public sealed partial class ProjectionEngine
 
         var accumulator = new ProjectionAccumulator();
         var visualStatesBySemanticId = BuildVisualStateIndex(document, diagnostics);
+        var presentedElements = presentation?.ElementIds.ToHashSet();
+        var presentedRelationships = presentation?.RelationshipIds.ToHashSet();
 
         foreach (var element in document.SemanticModel.Elements.Where(
-                     element => presentation is null ? IsInScope(document, element.Id, ((ProcessScopePresentationContext)viewContext).ScopeId) : presentation.ElementIds.Contains(element.Id)))
+                     element => presentedElements is null ? IsInScope(document, element.Id, ((ProcessScopePresentationContext)viewContext).ScopeId) : presentedElements.Contains(element.Id)))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -135,7 +137,7 @@ public sealed partial class ProjectionEngine
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (presentation is not null && !presentation.RelationshipIds.Contains(relationship.Id)) continue;
+            if (presentedRelationships is not null && !presentedRelationships.Contains(relationship.Id)) continue;
 
             if (presentation is null && document.SemanticModel.TryGetElement(
                     relationship.SourceId,

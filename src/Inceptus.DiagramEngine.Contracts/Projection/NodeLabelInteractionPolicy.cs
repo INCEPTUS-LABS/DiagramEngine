@@ -8,4 +8,5 @@ public enum NodeLabelInteractionPolicy
 {
     Fixed,
     MoveAndResize,
+    Move,
 }

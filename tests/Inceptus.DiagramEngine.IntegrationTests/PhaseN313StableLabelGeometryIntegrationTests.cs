@@ -1,6 +1,6 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Layout;
 using Inceptus.DiagramEngine.Bpmn.Routing;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -363,7 +363,7 @@ public sealed class PhaseN313StableLabelGeometryIntegrationTests
         private readonly Canvas2DRenderer _renderer;
 
         private TestContext(
-            DocumentCanvasComposition composition,
+            NativePipelineFixture composition,
             EditingSession session,
             Canvas2DRenderer renderer,
             CountingLayoutAlgorithm layoutProbe,
@@ -376,7 +376,7 @@ public sealed class PhaseN313StableLabelGeometryIntegrationTests
             RoutingProbe = routingProbe;
         }
 
-        internal DocumentCanvasComposition Composition { get; }
+        internal NativePipelineFixture Composition { get; }
 
         internal EditingSession Session { get; }
 
@@ -386,7 +386,7 @@ public sealed class PhaseN313StableLabelGeometryIntegrationTests
 
         internal static async Task<TestContext> CreateAsync()
         {
-            var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+            var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
             var source = composition.Configuration;
             var layoutProbe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
             var routingProbe = new CountingRoutingAlgorithm(new BpmnRoutingAlgorithm());
@@ -409,7 +409,7 @@ public sealed class PhaseN313StableLabelGeometryIntegrationTests
                 source.DocumentChangedSubscribers,
                 source.ConnectorAnchorPolicyProvider);
             var renderer = new Canvas2DRenderer(
-                new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+                new NativeRecordingRenderExecution(),
                 new Canvas2DRendererConfiguration(
                     fontResources:
                     [

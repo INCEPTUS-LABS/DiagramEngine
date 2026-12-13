@@ -126,6 +126,12 @@ public sealed partial class EditingSession
 
     private void NotifyStateChanged()
     {
+        if (_hostingOptions is not null)
+        {
+            lock (_sync)
+                if (!_closing && !_closed) PublishHosting(Inceptus.DiagramEngine.Contracts.Hosting.DiagramNotificationKind.RuntimeChanged);
+            return;
+        }
         lock (_notificationGate)
         {
             EventHandler<EditingSessionStateChangedEventArgs>? handlers;

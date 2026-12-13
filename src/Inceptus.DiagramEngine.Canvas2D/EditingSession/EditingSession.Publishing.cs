@@ -1,3 +1,4 @@
+using Inceptus.DiagramEngine.Contracts.Publishing;
 using Inceptus.DiagramEngine.Canvas2D.Publishing;
 using Inceptus.DiagramEngine.Contracts.Diagnostics;
 using Inceptus.DiagramEngine.Contracts.Documents;
@@ -18,7 +19,7 @@ public sealed partial class EditingSession
     /// supplied transient presentation preferences. It does not install state, execute a Command,
     /// or change History.
     /// </summary>
-    public async ValueTask<EditingSessionPresentationCaptureResult> CapturePresentationAsync(
+    internal async ValueTask<EditingSessionPresentationCaptureResult> CapturePresentationAsync(
         ModelProfileViewStateSnapshot modelProfileViewState,
         ModelProfileElementViewStateSnapshot modelProfileElementViewState,
         CancellationToken cancellationToken = default)

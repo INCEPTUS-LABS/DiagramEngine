@@ -96,6 +96,32 @@ public sealed class Canvas2DNodeLabelMoveTests
             Moving(new PointD(20, 20)), new CancellationToken(true)));
     }
 
+    [Theory]
+    [InlineData(NodeLabelInteractionPolicy.Fixed, false, false)]
+    [InlineData(NodeLabelInteractionPolicy.Move, true, false)]
+    [InlineData(NodeLabelInteractionPolicy.MoveAndResize, true, true)]
+    public async Task SelectedLabelExposureRequiresItsExactMovementAndResizeCapabilities(
+        NodeLabelInteractionPolicy policy, bool canMove, bool canResize)
+    {
+        var inputs = Canvas2DSceneTestData.Create();
+        var document = EditingSessionTestHarness.CreateDocument(inputs).CaptureSnapshot();
+        var node = inputs.Graph.Nodes[0];
+        var label = new ProjectedLabel(node.Source, node.Id, "Outside label",
+            nodePlacement: new(NodeLabelPlacementKind.OutsideBelow, 8, 120), nodeInteractionPolicy: policy);
+        var graph = new ProjectedGraph(inputs.Graph.DocumentId, inputs.Graph.SourceRevision,
+            inputs.Graph.Nodes, inputs.Graph.Edges, inputs.Graph.Groups, inputs.Graph.Ports, [label]);
+        var (renderer, _) = await EditingSessionTestHarness.CreateInitializedRendererAsync();
+        await using var lifetime = renderer;
+        var result = await new Canvas2DSceneBuilder().BuildMeasuredAsync(document, document.SemanticModel.RootScopeId,
+            ModelProfileViewStateSnapshot.Empty, ModelProfileElementViewStateSnapshot.Empty, graph, inputs.Layout,
+            inputs.Routing, document.VisualModel, new(selection: [node.Source.VisualStateId!]), renderer,
+            renderer.CreateTextMeasurementRequest, CancellationToken.None);
+        var items = Assert.IsType<Canvas2DScene>(result.Scene).Items.Where(item => item.Origin.ProjectedObjectId == label.Id).ToArray();
+        Assert.Equal(canMove ? 1 : 0, items.Count(item => item.Layer == Canvas2DSceneLayer.Label &&
+            item.Metadata.ContainsKey(Canvas2DNodeLabelGestureMetadata.InteractionCapable)));
+        Assert.Equal(canResize ? 8 : 0, items.Count(item => item.Origin.StableSourceKey?.StartsWith("node-label-resize-zone:", StringComparison.Ordinal) == true));
+    }
+
     private static Canvas2DSceneContributorDescriptor Descriptor(Canvas2DSceneTransientDependency dependency) =>
         new(new("test:label-dependency"), "1", Canvas2DScenePanDependency.Invariant,
             Canvas2DSceneMoveGestureDependency.Invariant, Canvas2DSceneTransientDependency.Invariant,

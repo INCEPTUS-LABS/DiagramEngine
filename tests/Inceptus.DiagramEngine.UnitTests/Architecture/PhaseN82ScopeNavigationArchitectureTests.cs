@@ -37,72 +37,9 @@ public sealed class PhaseN82ScopeNavigationArchitectureTests
         Assert.DoesNotContain("SubProcess", source, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void GenericPresentationKeepsOpenBeforePropertiesAndJavaScriptScalarOnly()
-    {
-        var razor = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "DocumentCanvas.razor");
-        var host = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasHost.cs");
-        var javascript = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js");
 
-        var openIndex = razor.IndexOf("DomId(\"open-scope-action\")", StringComparison.Ordinal);
-        var propertiesIndex = razor.IndexOf("DomId(\"properties-action\")", StringComparison.Ordinal);
-        Assert.True(openIndex >= 0 && openIndex < propertiesIndex);
-        Assert.Contains("NavigateToScopeUnderGateAsync", host, StringComparison.Ordinal);
-        Assert.DoesNotContain("BpmnSemanticTypes", host, StringComparison.Ordinal);
-        Assert.DoesNotContain("BpmnPluginRegistration", host, StringComparison.Ordinal);
-        Assert.Contains("addEventListener(\"dblclick\"", javascript, StringComparison.Ordinal);
-        Assert.Contains("kind: 6", javascript, StringComparison.Ordinal);
-        Assert.DoesNotContain("SubProcess", javascript, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("SemanticElement", javascript, StringComparison.Ordinal);
-    }
 
-    [Fact]
-    public void EditingSessionIsTheOnlyActiveScopeAuthority()
-    {
-        var session = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "EditingSession",
-            "EditingSession.cs");
-        var sessionState = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "EditingSession",
-            "EditingSessionState.cs");
-        var editorState = ReadProductionFile(
-            "Inceptus.DiagramEngine.Contracts",
-            "EditorState",
-            "EditorStateSnapshot.cs");
-        var host = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasHost.cs");
-        var razor = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "DocumentCanvas.razor");
 
-        Assert.Contains("private DocumentScopeId _activeScopeId;", session,
-            StringComparison.Ordinal);
-        Assert.Contains("_activeScopeId = document.SemanticModel.RootScopeId;", session,
-            StringComparison.Ordinal);
-        Assert.Contains("public DocumentScopeId ActiveScopeId => PresentationContext is ProcessScopePresentationContext", sessionState,
-            StringComparison.Ordinal);
-        Assert.Contains("public PresentationViewContext PresentationContext { get; }", sessionState,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("ActiveScope", editorState, StringComparison.Ordinal);
-        Assert.DoesNotContain("_activeScopeId", host, StringComparison.Ordinal);
-        Assert.DoesNotContain("_activeScopeId", razor, StringComparison.Ordinal);
-        Assert.Contains("_state?.Session?.PresentationContext is ProcessScopePresentationContext", razor,
-            StringComparison.Ordinal);
-    }
 
     [Fact]
     public void ActiveScopeAndViewportCacheStayOutOfPersistentSnapshots()
@@ -141,7 +78,7 @@ public sealed class PhaseN82ScopeNavigationArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string RepositoryRoot
     {

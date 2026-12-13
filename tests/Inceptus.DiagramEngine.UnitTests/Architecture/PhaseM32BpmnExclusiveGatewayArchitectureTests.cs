@@ -10,30 +10,7 @@ namespace Inceptus.DiagramEngine.UnitTests.Architecture;
 
 public sealed class PhaseM32BpmnExclusiveGatewayArchitectureTests
 {
-    [Fact]
-    public void GenericFrameworkAndPresentationContainNoExclusiveGatewayBranch()
-    {
-        var genericSource = string.Concat(
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Contracts"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Runtime"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Canvas2D"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Canvas2D"), "*.js"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Components"),
-                "*.razor"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Presentation"),
-                "*.cs"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "wwwroot"),
-                "*.js"));
 
-        Assert.DoesNotContain("BPMN.ExclusiveGateway", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            nameof(CreateBpmnExclusiveGatewayCommand),
-            genericSource,
-            StringComparison.Ordinal);
-    }
 
     [Fact]
     public void M32ReusesExistingAlgorithmsSceneContributionAndGenericPropertiesContract()

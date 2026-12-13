@@ -1,6 +1,11 @@
 name: Publish public release
 on:
   workflow_dispatch:
+    inputs:
+      expected_public_commit:
+        description: Validated full PUBLIC commit SHA
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -30,6 +35,7 @@ jobs:
           package-manager-cache: false
       - name: Require the exact public release tag
         env:
+          EXPECTED_PUBLIC_COMMIT: ${{ inputs.expected_public_commit }}
           SELECTED_REF: ${{ github.ref }}
           SELECTED_SHA: ${{ github.sha }}
         run: |
@@ -41,17 +47,53 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tag = git rev-parse "$($env:SELECTED_REF)^{commit}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($head -cne $tag -or $head -cne $env:SELECTED_SHA) { throw 'Checkout does not match the selected public tag.' }
+          if ($env:EXPECTED_PUBLIC_COMMIT -cnotmatch '^[0-9a-f]{40}$' -or
+              $head -cne $tag -or $head -cne $env:SELECTED_SHA -or $head -cne $env:EXPECTED_PUBLIC_COMMIT) {
+            throw 'Checkout does not match the selected tag and approved PUBLIC commit.'
+          }
           if ((git remote get-url origin) -cne 'https://github.com/INCEPTUS-LABS/DiagramEngine') {
             if ((git remote get-url origin) -cne 'https://github.com/INCEPTUS-LABS/DiagramEngine.git') { throw 'Unexpected source repository.' }
+          }
+          $tagRef = $env:SELECTED_REF
+          $refs = @(git ls-remote origin refs/heads/main $tagRef "$tagRef^{}")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $byRef = @{}
+          foreach ($line in $refs) {
+            $parts = $line -split "`t", 2
+            $byRef[$parts[1]] = $parts[0]
+          }
+          $remoteTag = $byRef["$tagRef^{}"] ?? $byRef[$tagRef]
+          if ($byRef['refs/heads/main'] -cne $head -or $remoteTag -cne $head) {
+            throw 'Live PUBLIC main or the release tag differs from the approved PUBLIC commit.'
           }
       - name: Check SDK
         run: |
           $expected = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
           if ((dotnet --version) -cne $expected) { throw 'SDK differs from global.json.' }
           node --version
-      - name: Restore
-        run: dotnet restore
+      - name: Isolated restore and vulnerability audit
+        run: |
+          $env:NUGET_PACKAGES = Join-Path $env:RUNNER_TEMP 'nuget-packages'
+          $env:NUGET_HTTP_CACHE_PATH = Join-Path $env:RUNNER_TEMP 'nuget-http-cache'
+          $env:NUGET_SCRATCH = Join-Path $env:RUNNER_TEMP 'nuget-scratch'
+          "NUGET_PACKAGES=$env:NUGET_PACKAGES" >> $env:GITHUB_ENV
+          "NUGET_HTTP_CACHE_PATH=$env:NUGET_HTTP_CACHE_PATH" >> $env:GITHUB_ENV
+          "NUGET_SCRATCH=$env:NUGET_SCRATCH" >> $env:GITHUB_ENV
+          dotnet restore --force-evaluate --no-http-cache
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $results = Join-Path $env:RUNNER_TEMP 'results'
+          New-Item -ItemType Directory -Force -Path $results | Out-Null
+          $path = Join-Path $results 'vulnerability-audit.json'
+          dotnet package list --project Inceptus.DiagramEngine.sln --no-restore --vulnerable --include-transitive --format json > $path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $audit = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+          if (-not $audit.projects -or $audit.problems -or
+              ($audit.projects.frameworks | Where-Object { $_.topLevelPackages -or $_.transitivePackages })) {
+            throw 'Unexpected direct or transitive vulnerability findings or audit coverage.'
+          }
+          $graph = Join-Path $results 'dependency-graph.json'
+          dotnet package list --project Inceptus.DiagramEngine.sln --no-restore --include-transitive --format json > $graph
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Release solution build
         run: dotnet build -c Release --no-restore
       - name: Full Unit
@@ -70,7 +112,11 @@ jobs:
         run: |
           $files = @(
             'src/Inceptus.DiagramEngine.Canvas2D/wwwroot/inceptus.canvas2d.js',
-            'src/Inceptus.DiagramEngine.Bpmn.Blazor/wwwroot/inceptus.presentation.js',
+            'src/Inceptus.DiagramEngine.Canvas2D/wwwroot/inceptus.surface.js',
+            'src/Inceptus.DiagramEngine.Blazor/wwwroot/inceptus.diagramCanvas.js',
+            'src/Inceptus.DiagramEngine.Demo/wwwroot/inceptus.documents.js',
+            'src/Inceptus.DiagramEngine.Demo/wwwroot/editorWorkspace.js',
+            'src/Inceptus.DiagramEngine.Demo/Publishing/published-shell.js',
             'src/Inceptus.DiagramEngine.Canvas2D/Publishing/Assets/inceptus.publish.js',
             'tests/JavaScript/inceptus.canvas2d.test.mjs',
             'tests/JavaScript/inceptus.presentation.test.mjs',
@@ -81,7 +127,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Explicit RCL build
-        run: dotnet build src/Inceptus.DiagramEngine.Bpmn.Blazor/Inceptus.DiagramEngine.Bpmn.Blazor.csproj -c Release --no-restore
+        run: dotnet build src/Inceptus.DiagramEngine.Blazor/Inceptus.DiagramEngine.Blazor.csproj -c Release --no-restore
+      - name: Explicit source Demo build
+        run: dotnet build src/Inceptus.DiagramEngine.Demo/Inceptus.DiagramEngine.Demo.csproj -c Release --no-restore
       - name: Formatting
         run: dotnet format --verify-no-changes
       - name: Diff and checkout cleanliness
@@ -93,7 +141,7 @@ jobs:
         run: |
           $output = Join-Path $env:RUNNER_TEMP 'release-packages'
           if (Test-Path $output) { throw 'Package output must be fresh.' }
-          foreach ($id in @('Inceptus.DiagramEngine.Contracts', 'Inceptus.DiagramEngine.Runtime', 'Inceptus.DiagramEngine.Bpmn', 'Inceptus.DiagramEngine.Organizational', 'Inceptus.DiagramEngine.Canvas2D', 'Inceptus.DiagramEngine.Bpmn.Blazor', 'Inceptus.Bpmn.Integration')) {
+          foreach ($id in @('Inceptus.DiagramEngine.Contracts', 'Inceptus.DiagramEngine.Runtime', 'Inceptus.DiagramEngine.Bpmn', 'Inceptus.DiagramEngine.Organizational', 'Inceptus.DiagramEngine.Canvas2D', 'Inceptus.DiagramEngine.Blazor', 'Inceptus.Bpmn.Integration')) {
             dotnet pack "src/$id/$id.csproj" -c Release --no-build --no-restore --output $output
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -112,6 +160,51 @@ jobs:
           path: |
             ${{ runner.temp }}/results
             ${{ runner.temp }}/release-packages
+          if-no-files-found: warn
+      - name: Verify the exact inspected PUBLIC upload set
+        run: |
+          . ./.github/scripts/ReleaseNotes.ps1
+          $directory = Join-Path $env:RUNNER_TEMP 'release-packages'
+          [xml]$props = Get-Content Directory.Build.props
+          $version = [string]$props.Project.PropertyGroup.Version
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $records = Get-Content (Join-Path $directory 'provenance.json') -Raw | ConvertFrom-Json
+          if ((($records.PackageId | Sort-Object) -join ',') -cne (($diagramEnginePackageIds | Sort-Object) -join ',')) {
+            throw 'The inspection receipt must cover the exact package family.'
+          }
+          foreach ($kind in @('nupkg', 'snupkg')) {
+            $actual = @(Get-ChildItem -LiteralPath $directory -File -Filter "*.$kind" | ForEach-Object Name | Sort-Object)
+            $expected = @($diagramEnginePackageIds | ForEach-Object { "$_.$version.$kind" } | Sort-Object)
+            if (($actual -join ',') -cne ($expected -join ',')) { throw "Unexpected $kind upload inventory." }
+          }
+          $sourceStateSha = (Get-FileHash -LiteralPath (Join-Path $directory 'source-state.json') -Algorithm SHA256).Hash
+          $firstPublic = Get-RecordedPublicFirstVersion $props
+          foreach ($record in $records) {
+            if ($record.ArtifactKind -cne 'PUBLIC' -or $record.WorkingTreeDirty -or $record.Commit -cne $head -or $record.Version -cne $version -or
+                $record.SourceStateSha256 -ine $sourceStateSha) {
+              throw "Unexpected inspection provenance for $($record.PackageId)."
+            }
+            if ($firstPublic -eq [version]'2.0.1' -and $version -ceq '2.0.1' -and
+                ($record.Public2xFirstVersion -cne '2.0.1' -or $record.ReleaseNotesBasis -cne 'PublicFirst2x')) {
+              throw "Unexpected first PUBLIC notes provenance for $($record.PackageId)."
+            }
+            foreach ($kind in @('nupkg', 'snupkg')) {
+              $archive = Join-Path $directory "$($record.PackageId).$version.$kind"
+              $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+              if ($hash -ne $record.("${kind}Sha256")) { throw "Inspected bytes changed for $archive." }
+            }
+          }
+      - name: Recheck official publication baseline and collisions
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'results/official-publication-preflight.json'
+          ./.github/scripts/Update-PublicationBaseline.ps1 -RequireCommittedBaseline > $path
+      - name: Retain live publication preflight
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: publication-preflight-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/official-publication-preflight.json
           if-no-files-found: warn
       - name: NuGet Trusted Publishing login
         uses: NuGet/login@v1

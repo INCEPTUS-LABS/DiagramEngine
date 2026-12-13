@@ -143,7 +143,7 @@ public sealed partial class StableSpatialRoutingPreparationTests
             .Single(region => region.ContainerSemanticElementId == PoolA).ExpandedHeight);
         await CommitHeight(fixture, Regions(fixture.Document.CaptureSnapshot())
             .Single(region => region.ContainerSemanticElementId is null).Id, 374d);
-        await BpmnModelerTestComposition.AssignSharedParticipantAsync(async command =>
+        await NativeBpmnTestPipeline.AssignSharedParticipantAsync(async command =>
         {
             var result = await fixture.Processor.ExecuteAsync(fixture.Document, command);
             Assert.True(result.IsCommitted, Describe(result.Diagnostics));

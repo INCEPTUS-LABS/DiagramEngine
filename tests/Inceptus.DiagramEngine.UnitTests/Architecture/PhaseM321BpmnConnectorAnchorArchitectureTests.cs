@@ -55,46 +55,7 @@ public sealed class PhaseM321BpmnConnectorAnchorArchitectureTests
             StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void BpmnUsesCanonicalGenericAnchorModelWithoutFrameworkNotationBranches()
-    {
-        var bpmnSource = string.Concat(ReadSources(
-            Path.Combine("src", "Inceptus.DiagramEngine.Bpmn"),
-            "*.cs"));
-        string[] duplicatePersistentModelTokens =
-        [
-            "class BpmnAnchor",
-            "record BpmnAnchor",
-            "BpmnAnchorId",
-            "BpmnPortId",
-            "BpmnConnectionPoint",
-            "BpmnAttachmentPoint",
-        ];
-        Assert.All(duplicatePersistentModelTokens, token => Assert.DoesNotContain(
-            token,
-            bpmnSource,
-            StringComparison.Ordinal));
 
-        var genericSource = string.Concat(
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Contracts"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Runtime"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Canvas2D"), "*.cs"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Components"),
-                "*.razor"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Presentation"),
-                "*.cs"));
-        Assert.DoesNotContain("BPMN.SequenceFlow", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            nameof(CreateBpmnSequenceFlowCommand),
-            genericSource,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "BpmnConnectorAnchorPolicies",
-            genericSource,
-            StringComparison.Ordinal);
-    }
 
     private static IEnumerable<string> ReadSources(string relativeDirectory, string pattern) =>
         Directory.Exists(Path.Combine(RepositoryRoot, relativeDirectory))

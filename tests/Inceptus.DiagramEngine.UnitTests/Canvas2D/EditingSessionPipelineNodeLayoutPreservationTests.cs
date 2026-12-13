@@ -1,6 +1,7 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Layout;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -24,7 +25,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task ConnectorOnlyRunCarriesLayoutAndRebuildsCurrentProjectionRoutingAndScene()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var pipeline = new EditingSessionPipeline(composition.Configuration);
         var beforeDocument = composition.Document.CaptureSnapshot();
         var before = await pipeline.RunFullAsync(
@@ -68,7 +69,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task CompatibleScopeRunCarriesLayoutAcrossInactiveScopeFullInvalidation()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -118,7 +119,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task CompatibleScopeRunRelayoutsWhenActiveScopeGraphChanges()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -166,7 +167,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task PreservingRunFallsBackToLayoutWhenProjectedNodeSetChanges()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var pipeline = new EditingSessionPipeline(composition.Configuration);
         var beforeDocument = composition.Document.CaptureSnapshot();
         var before = await pipeline.RunFullAsync(
@@ -213,7 +214,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task ExplicitMovePatchesOnlyDeclaredNodeAndSkipsLayoutAlgorithm()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -260,7 +261,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task ExplicitMultiMovePatchesEveryDeclaredNodeAndNoOthers()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -318,7 +319,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task ExplicitResizePatchesAuthoritativeBoundsAndPreservesOtherNodes()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -365,7 +366,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task MissingDeclaredVisualStateFallsBackToSafeFullLayout()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -402,7 +403,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task BoundaryAttachmentEditUsesRetainedAutomaticOwnerGeometryWithoutRelayout()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -511,7 +512,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task BoundaryCreationOnEffectiveAutomaticOwnerBuildsAValidFullScene()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var pipeline = new EditingSessionPipeline(composition.Configuration);
         var processor = Processor(composition.Configuration);
         var originalOwner = composition.Document.CaptureSnapshot()
@@ -610,7 +611,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task UndoRestoresHistoricalAutomaticGeometryWithoutInvokingLayout()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -689,7 +690,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task RemovedNodeImpactShrinksLayoutAndPreservesEverySurvivorWithoutLayout()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -733,7 +734,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task RecursiveDeletionLocalizesDocumentWideGeometryImpactToActiveScope()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -834,7 +835,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task OutOfScopeHistoryImpactPreservesActiveScopeGeometryWithoutLayout()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -920,7 +921,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task UndoDeletedUnpinnedNodeRestoresExactHistoricalEffectiveGeometry()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -1014,7 +1015,7 @@ public sealed partial class EditingSessionPipelineNodeLayoutPreservationTests
     [Fact]
     public async Task MissingHistoricalDeletionGeometryFaultsWithoutAutomaticLayoutFallback()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);

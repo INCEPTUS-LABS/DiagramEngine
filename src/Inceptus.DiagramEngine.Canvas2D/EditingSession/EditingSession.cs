@@ -21,18 +21,20 @@ namespace Inceptus.DiagramEngine.Canvas2D.EditingSession;
 /// <summary>
 /// Owns one active Document attachment and all transient editing runtime state.
 /// </summary>
-public sealed partial class EditingSession : IAsyncDisposable
+public sealed partial class EditingSession : IAsyncDisposable, Inceptus.DiagramEngine.Contracts.Hosting.IDiagramSession,
+    Inceptus.DiagramEngine.Contracts.Hosting.IDiagramDocuments, Inceptus.DiagramEngine.Contracts.Hosting.IDiagramCommands,
+    Inceptus.DiagramEngine.Contracts.Hosting.IDiagramHistory
 {
     private readonly object _sync = new();
     private readonly object _notificationGate = new();
     private Document? _document;
-    private readonly DocumentId _documentId;
-    private readonly Canvas2DRenderer _renderer;
+    private DocumentId _documentId;
+    private Canvas2DRenderer _renderer;
     private readonly IGridSettingsSource? _gridSettings;
-    private readonly ISessionPipelineProcessing _pipeline;
+    private ISessionPipelineProcessing _pipeline;
     private EditorStateStore? _editorState;
     private HistoryManager? _history;
-    private readonly CommandProcessor _commandProcessor;
+    private CommandProcessor _commandProcessor;
     private readonly EditingSessionAccessMode _accessMode;
     private readonly EditingSessionDocumentChangedSubscriber _documentChangedSubscriber;
     private readonly SemaphoreSlim _rendererGate = new(1, 1);
@@ -67,7 +69,7 @@ public sealed partial class EditingSession : IAsyncDisposable
     private ModelProfileStateSnapshot _lastModelProfileState;
     private DocumentScopeId _activeScopeId;
     private PresentationViewContext _presentationContext;
-    private readonly Inceptus.DiagramEngine.Runtime.Projection.ProjectionEngine _projectionEngine;
+    private Inceptus.DiagramEngine.Runtime.Projection.ProjectionEngine _projectionEngine;
     private ImmutableArray<DocumentScopeId> _activeScopePath;
     private Task? _closeTask;
     private TaskCompletionSource _statePulse = NewStatePulse();
@@ -149,7 +151,7 @@ public sealed partial class EditingSession : IAsyncDisposable
     public IElementConnectorAnchorPolicyProvider ConnectorAnchorPolicyProvider { get; }
 
     /// <summary>Current editor preference; null means this host has not enabled grid support.</summary>
-    public GridSettings? GridSettings => _gridSettings?.Grid;
+    public GridSettings? GridSettings => _hostingOptions is null ? _gridSettings?.Grid : _hostingPreferences.Grid;
 
     public ModelProfileCatalog ModelProfileCatalog => _modelProfileCatalog;
 
@@ -371,7 +373,11 @@ public sealed partial class EditingSession : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync() => await CloseAsync().ConfigureAwait(false);
+    public async ValueTask DisposeAsync()
+    {
+        if (_hostingOptions is not null) await DisposeHostingAsync().ConfigureAwait(false);
+        else await CloseAsync().ConfigureAwait(false);
+    }
 
     internal void ObserveDocumentChanged(DocumentChangedEvent change) =>
         ObserveDocumentChangedCore(change);

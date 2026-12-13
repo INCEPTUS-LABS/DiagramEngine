@@ -131,7 +131,7 @@ public sealed class PhaseEProjectionArchitectureTests
             "Inceptus.DiagramEngine.Contracts.History",
             "Inceptus.DiagramEngine.Bpmn",
             "Inceptus.DiagramEngine.Canvas2D",
-            "Inceptus.DiagramEngine.Blazor",
+            "Inceptus.DiagramEngine.Demo",
             "Microsoft.AspNetCore.Components",
             "Microsoft.JSInterop",
             "System.Runtime.InteropServices.JavaScript",
@@ -265,7 +265,7 @@ public sealed class PhaseEProjectionArchitectureTests
             namespaceName.StartsWith("Inceptus.DiagramEngine.Contracts.History", StringComparison.Ordinal) ||
             namespaceName.StartsWith("Inceptus.DiagramEngine.Canvas2D", StringComparison.Ordinal) ||
             namespaceName.StartsWith("Inceptus.DiagramEngine.Bpmn", StringComparison.Ordinal) ||
-            namespaceName.StartsWith("Inceptus.DiagramEngine.Blazor", StringComparison.Ordinal) ||
+            namespaceName.StartsWith("Inceptus.DiagramEngine.Demo", StringComparison.Ordinal) ||
             namespaceName.StartsWith("Microsoft.AspNetCore.Components", StringComparison.Ordinal) ||
             namespaceName.StartsWith("Microsoft.JSInterop", StringComparison.Ordinal) ||
             namespaceName.StartsWith("System.Runtime.InteropServices.JavaScript", StringComparison.Ordinal) ||

@@ -1,5 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -22,10 +22,10 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
     [Fact]
     public async Task ChildStructuralEditsPreserveDriftSensitiveRootPresentationExactly()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = Renderer("phase-n82-root-geometry-stability");
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -83,10 +83,10 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
     [Fact]
     public async Task RootEditPreservesDriftSensitiveChildPresentationExactly()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = Renderer("phase-n82-child-geometry-stability");
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -129,10 +129,10 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
     [Fact]
     public async Task InactiveScopeUndoRedoPreservesActiveScopePresentationExactly()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = Renderer("phase-n82-inactive-scope-history-stability");
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -200,10 +200,10 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
     [Fact]
     public async Task RepeatedRootChildNestedNavigationRestoresIndependentPresentationsWithoutLeakage()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = Renderer("phase-n82-nested-geometry-stability");
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -286,7 +286,7 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
 
     private static async ValueTask<CreatedPair> CreateDriftSensitivePairAsync(
         EditingSession session,
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         DocumentScopeId scopeId,
         string prefix,
         PointD position)
@@ -360,7 +360,7 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
 
     private static async ValueTask<CreatedSubProcess> CreateNestedSubProcessAsync(
         EditingSession session,
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         DocumentScopeId parentScopeId,
         string prefix,
         PointD position)
@@ -385,7 +385,7 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
 
     private static async ValueTask MoveEffectiveNodeAsync(
         EditingSession session,
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         SemanticElementId semanticElementId,
         VisualStateId visualStateId,
         VectorD delta)
@@ -406,7 +406,7 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
 
     private static async ValueTask AddAnchorAsync(
         EditingSession session,
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         VisualStateId visualStateId,
         ConnectorAnchorId anchorId,
         ConnectorAnchorSide side,
@@ -511,7 +511,7 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
 
     private static void AssertScopeIsolation(
         EditingSession session,
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         DocumentScopeId expectedScopeId)
     {
         var state = session.CaptureState();
@@ -601,7 +601,7 @@ public sealed class PhaseN82ScopeGeometryStabilityIntegrationTests
     private static Canvas2DRenderer Renderer(string canvasId)
     {
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [

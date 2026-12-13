@@ -1,5 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
+using Inceptus.DiagramEngine.Contracts.Properties;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.HitTesting;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -11,7 +11,7 @@ using Inceptus.DiagramEngine.Contracts.Primitives;
 using Inceptus.DiagramEngine.Contracts.Projection;
 using Inceptus.DiagramEngine.Contracts.Routing;
 using Inceptus.DiagramEngine.Contracts.Visuals;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
+
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -20,7 +20,7 @@ public sealed class PhaseM322BpmnExternalGatewayLabelIntegrationTests
     [Fact]
     public async Task ExternalNameIsMeasuredOwnedHittableAndNormalizesToCanonicalGateway()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var graph = Assert.IsType<ProjectedGraph>(harness.State.ProjectedGraph);
         var gatewayNode = Assert.Single(graph.Nodes, node =>
             node.Source.SemanticElementId == BpmnDemoPipeline.ExclusiveGatewayId);
@@ -76,44 +76,24 @@ public sealed class PhaseM322BpmnExternalGatewayLabelIntegrationTests
         Assert.Equal(body.Bounds, overlay.Bounds);
         Assert.Equal(body.Geometry, overlay.Geometry);
 
-        await harness.Pointer.ContextMenuDocumentPointAsync(
-            selectedScene,
-            Center(Assert.Single(GatewayLabels(selectedScene)).Bounds));
-        Assert.Equal(
-            BpmnDemoPipeline.ExclusiveGatewayVisualId,
-            harness.Host.CaptureState().ContextMenu?.TargetVisualStateId);
-        var properties = Assert.IsType<DocumentCanvasPropertySnapshot>(
-            await harness.Host.OpenPropertiesAsync(BpmnDemoPipeline.ExclusiveGatewayVisualId));
-        Assert.Equal(
-            ["code", "name", "description"],
-            properties.DataFields.Select(static field => field.FieldId.Value).ToArray());
-        Assert.DoesNotContain(properties.DataFields, field =>
-            field.Definition.SemanticPropertyKey == "BPMN.ElementNumber");
+        var context = await interaction.PointerContextMenuAsync(selectedScene.ViewportTransform.TransformPoint(Center(Assert.Single(GatewayLabels(selectedScene)).Bounds)));
+        Assert.Equal(BpmnDemoPipeline.ExclusiveGatewayVisualId, Assert.Single(context.SessionState.EditorState.Selection));
+        var properties = harness.Inspect(BpmnDemoPipeline.ExclusiveGatewayVisualId);
+        Assert.Equal(["code", "name", "description"], properties.Fields.Where(f => !f.Id.StartsWith("visual:", StringComparison.Ordinal)).Select(f => f.Id));
+        Assert.DoesNotContain(properties.Fields, f => f.Id == "element-number");
     }
 
     [Fact]
     public async Task LongNameUsesGenericExternalWrappingAndUndoRedoWithoutLayoutOrRouteChanges()
     {
         const string longName = "Is the customer order approved?";
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var originalLayout = Assert.IsType<Inceptus.DiagramEngine.Contracts.Layout.LayoutResult>(
             harness.State.LayoutResult);
         var originalRouting = Assert.IsType<RoutingResult>(harness.State.RoutingResult);
         var originalBody = NodeBody(harness.Scene);
         var originalHistory = harness.State.HistoryStatus;
-        var properties = await harness.OpenNodePropertiesAsync(
-            BpmnDemoPipeline.ExclusiveGatewayVisualId);
-        var draft = new DocumentCanvasPropertiesDraft(properties);
-        Assert.True(draft.TryGetDataField(new ElementPropertyFieldId("name"), out var nameField));
-        Assert.IsType<DocumentCanvasDataPropertyDraft>(nameField).EditorValue = longName;
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: true,
-            BpmnDemoPipeline.ExclusiveGatewayVisualId,
-            isDirty: true));
-
-        var committed = await harness.Host.ApplyPropertiesAsync(draft);
-
-        Assert.Equal(DocumentCanvasPropertiesApplyStatus.Committed, committed.Status);
+        await harness.ApplyAsync(BpmnDemoPipeline.ExclusiveGatewayVisualId, "name", PropertyValue.FromText(longName));
         var gateway = harness.Composition.Document.SemanticModel.Elements.Single(element =>
             element.Id == BpmnDemoPipeline.ExclusiveGatewayId);
         Assert.Equal(longName, gateway.Properties["BPMN.Name"].TextValue);
@@ -156,11 +136,11 @@ public sealed class PhaseM322BpmnExternalGatewayLabelIntegrationTests
             (item.Origin.SemanticElementId == BpmnDemoPipeline.StartEventId ||
              item.Origin.SemanticElementId == BpmnDemoPipeline.EndEventId));
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal("Approved?", GatewayName(harness));
         Assert.Equal("Approved?", Assert.Single(GatewayLabels(harness.Scene)).Geometry.Content);
 
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.Equal(longName, GatewayName(harness));
         Assert.True(GatewayLabels(harness.Scene).Length >= 2);
     }
@@ -168,7 +148,7 @@ public sealed class PhaseM322BpmnExternalGatewayLabelIntegrationTests
     [Fact]
     public async Task MovePreviewTranslatesExternalLabelWithoutPersistentPipelineWork()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         var initialDocument = harness.Composition.Document.CaptureSnapshot();
         var initialState = harness.State;
@@ -232,7 +212,7 @@ public sealed class PhaseM322BpmnExternalGatewayLabelIntegrationTests
     [Fact]
     public async Task AnchorRedistributionChangesOnlyAnchorsAndRoutesNotExternalLabelGeometry()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var initial = harness.State;
         var initialDocument = harness.Composition.Document.CaptureSnapshot();
         var initialLabelBounds = LabelBounds(GatewayLabels(harness.Scene));
@@ -270,7 +250,7 @@ public sealed class PhaseM322BpmnExternalGatewayLabelIntegrationTests
             Assert.Equal(Route(harness, id).Path[^1], Route(harness, id).DestinationAnchor);
         });
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal(initialLabelBounds, LabelBounds(GatewayLabels(harness.Scene)));
         Assert.Equal(3, GatewayVisual(harness).ConnectorAnchors.Length);
         Assert.All(outgoingIds, id => Assert.Equal(initialRoutes[id], Route(harness, id)));
@@ -295,22 +275,22 @@ public sealed class PhaseM322BpmnExternalGatewayLabelIntegrationTests
             item.Origin.ProjectedObjectId is { } projectedObjectId &&
             item.Id == Canvas2DSceneObjectIdentity.ForProjected(projectedObjectId, "node"));
 
-    private static string GatewayName(HostHarness harness) => harness.Composition.Document
+    private static string GatewayName(NativeSessionFixture harness) => harness.Composition.Document
         .SemanticModel.Elements.Single(element =>
             element.Id == BpmnDemoPipeline.ExclusiveGatewayId)
         .Properties["BPMN.Name"].TextValue;
 
-    private static VisualStateSnapshot GatewayVisual(HostHarness harness) =>
+    private static VisualStateSnapshot GatewayVisual(NativeSessionFixture harness) =>
         harness.Composition.Document.VisualModel.VisualStates.Single(visual =>
             visual.Id == BpmnDemoPipeline.ExclusiveGatewayVisualId);
 
     private static VisualStateSnapshot FlowVisual(
-        HostHarness harness,
+        NativeSessionFixture harness,
         SemanticElementId semanticId) =>
         harness.Composition.Document.VisualModel.VisualStates.Single(visual =>
             visual.SemanticElementId == semanticId);
 
-    private static RoutedConnectorGeometry Route(HostHarness harness, SemanticElementId id)
+    private static RoutedConnectorGeometry Route(NativeSessionFixture harness, SemanticElementId id)
     {
         var edge = harness.State.ProjectedGraph!.Edges.Single(candidate =>
             candidate.Source.SemanticElementId == id);

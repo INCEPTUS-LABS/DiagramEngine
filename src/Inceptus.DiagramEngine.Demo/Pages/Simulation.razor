@@ -1,0 +1,8 @@
+@page "/simulation"
+@using Inceptus.DiagramEngine.Demo.Demo
+@using Microsoft.AspNetCore.Components
+<Editor Mode="DemoWorkspaceMode.Simulation" Sample="@Sample" @key="Sample" />
+
+@code {
+    [SupplyParameterFromQuery(Name = "sample")] public string? Sample { get; set; }
+}

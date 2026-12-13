@@ -81,46 +81,7 @@ public sealed class PhaseN314DeletionArchitectureTests
         Assert.DoesNotContain("ExecuteAsync(", handlers, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void GenericHostMenuHasExactActionsAndRevalidatesCurrentState()
-    {
-        var host = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasHost.cs");
-        var properties = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasProperties.cs");
-        var razor = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "DocumentCanvas.razor");
-        // P1.15 permits only the explicit Event exclusion in BPMN element Properties.
-        Assert.Equal(1, properties.Split("!BpmnSemanticTypes.IsEvent(TypeId)", StringSplitOptions.None).Length - 1);
-        var genericSource = host + properties.Replace(
-            "!BpmnSemanticTypes.IsEvent(TypeId)", string.Empty, StringComparison.Ordinal) + razor;
 
-        Assert.Contains("@Text[\"Context_DeleteElement\"]", razor, StringComparison.Ordinal);
-        Assert.Contains("@Text[\"Context_DeleteConnection\"]", razor, StringComparison.Ordinal);
-        Assert.Contains("ExecuteDeletionContextActionAsync", host,
-            StringComparison.Ordinal);
-        Assert.Contains("TryCaptureDocumentSnapshot", host, StringComparison.Ordinal);
-        Assert.Contains("SessionGeneration", host, StringComparison.Ordinal);
-        Assert.Contains("GetMatchingRegistrations", host, StringComparison.Ordinal);
-        Assert.Contains("ExecuteForSceneTargetAsync", host,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("Backspace", razor, StringComparison.OrdinalIgnoreCase);
-        string[] forbidden =
-        [
-            "BpmnSemanticTypes",
-            "BpmnPluginRegistration",
-            "SequenceFlow",
-            "DeleteBpmn",
-        ];
-        Assert.All(forbidden, token =>
-            Assert.DoesNotContain(token, genericSource, StringComparison.OrdinalIgnoreCase));
-    }
 
     [Fact]
     public void HistoryAndPipelinePreserveExactRuntimeGeometryWithoutLayoutFallback()

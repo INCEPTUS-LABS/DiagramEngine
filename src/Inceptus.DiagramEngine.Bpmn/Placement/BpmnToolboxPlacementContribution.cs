@@ -126,7 +126,8 @@ internal static class BpmnToolboxPlacementContribution
             new BpmnToolboxPlacementCommandFactory(toolboxItemId, nodeKind),
             candidateProvider: null,
             new BpmnToolboxPlacementPreviewProvider(toolboxItemId,
-                BpmnToolboxPlacementCommandFactory.SemanticTypeId(nodeKind)));
+                BpmnToolboxPlacementCommandFactory.SemanticTypeId(nodeKind)),
+            supportsGrid: BpmnGridPolicy.Supports(BpmnToolboxPlacementCommandFactory.SemanticTypeId(nodeKind)));
 }
 
 internal sealed class BpmnTimerBoundaryEventPlacementCandidateProvider :

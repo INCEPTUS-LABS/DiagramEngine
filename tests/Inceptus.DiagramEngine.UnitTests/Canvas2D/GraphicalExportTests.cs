@@ -1,3 +1,4 @@
+using Inceptus.DiagramEngine.Contracts.Publishing;
 using System.Collections.Immutable;
 using System.Text;
 using System.Xml.Linq;

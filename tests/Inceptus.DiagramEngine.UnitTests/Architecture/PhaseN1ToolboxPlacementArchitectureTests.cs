@@ -107,91 +107,9 @@ public sealed class PhaseN1ToolboxPlacementArchitectureTests
             item.ToolboxItemId.Value.Contains("sequence-flow", StringComparison.OrdinalIgnoreCase));
     }
 
-    [Fact]
-    public void PlacementExecutionUsesSessionAndKeepsBpmnOutOfGenericPresentation()
-    {
-        var controller = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "ToolboxPlacementController.cs");
-        var host = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasHost.cs");
-        var panel = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "ToolboxPanel.razor");
-        var canvas = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "DocumentCanvas.razor");
-        var placement = ReadProductionFiles(
-            "Inceptus.DiagramEngine.Bpmn",
-            "Placement",
-            "*.cs");
 
-        Assert.Contains("session.ExecuteForSceneTargetAsync(", controller,
-            StringComparison.Ordinal);
-        Assert.Contains("session.UpdateEditorStateAsync(", controller, StringComparison.Ordinal);
-        Assert.Contains("Canvas2DRenderer.ConvertCssToDocument(", controller + host,
-            StringComparison.Ordinal);
-        Assert.Contains("VisualPlacementMode.Pinned", placement, StringComparison.Ordinal);
 
-        string[] forbiddenGeneric =
-        [
-            "BpmnSemanticTypes",
-            "BpmnPluginRegistration",
-            "CreateBpmn",
-            "CommandProcessor",
-            "BpmnElementCreationCommandHandler",
-        ];
-        Assert.All(forbiddenGeneric, token =>
-            Assert.DoesNotContain(token, controller + host + panel + canvas,
-                StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain("AddConnectorAnchorCommand", controller,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("CreateBpmnSequenceFlowCommand", controller,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("CreateBpmnSequenceFlowCommand", placement,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("AddConnectorAnchorCommand", placement,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("ConnectorAnchor", placement, StringComparison.Ordinal);
-    }
 
-    [Fact]
-    public void ToolboxPlacementKeepsPersistentCreationOutOfCoreAndBrowserCode()
-    {
-        var razor = ReadProductionFiles(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "*.razor");
-        var javascript = ReadProductionFiles(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "*.js");
-        var runtime = ReadProductionFiles(
-            "Inceptus.DiagramEngine.Runtime",
-            string.Empty,
-            "*.cs");
-        var canvas2D = ReadProductionFiles(
-            "Inceptus.DiagramEngine.Canvas2D",
-            string.Empty,
-            "*.cs");
-
-        string[] forbiddenUi = ["@ondrag", "@ondrop", "draggable=", "dragstart"];
-        Assert.All(forbiddenUi, token =>
-            Assert.DoesNotContain(token, razor + javascript, StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain("ToolboxPlacement", runtime, StringComparison.OrdinalIgnoreCase);
-        // A1.2.14 permits immutable placement feedback in Scene composition, while
-        // authoritative placement planning remains outside the generic core.
-        Assert.DoesNotContain("IToolboxPlacementCommandFactory", canvas2D, StringComparison.Ordinal);
-        Assert.DoesNotContain("IToolboxPlacementPreviewProvider", canvas2D, StringComparison.Ordinal);
-        Assert.DoesNotContain("ToolboxPlacementPlan", canvas2D, StringComparison.Ordinal);
-        Assert.DoesNotContain("PlacementGhost", razor + javascript,
-            StringComparison.OrdinalIgnoreCase);
-    }
 
     private static Type? MemberType(MemberInfo member) => member switch
     {

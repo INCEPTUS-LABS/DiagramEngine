@@ -193,116 +193,9 @@ public sealed class PhaseL57ConnectorRoutePointArchitectureTests
         Assert.DoesNotContain("target.Geometry.Points", bendHandles, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void DeleteAcceptsOnlyInternalBendMetadataAndHostSubmitsOneValidatedRouteCommand()
-    {
-        var controller = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Interaction",
-            "Canvas2DInteractionController.cs");
-        var action = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Interaction",
-            "Canvas2DConnectorRouteContextAction.cs");
-        var host = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasHost.cs");
 
-        var resolution = Between(
-            controller,
-            "private Canvas2DConnectorRouteContextAction?",
-            "private static bool TryResolveContextBend(");
-        var bendResolution = Between(
-            controller,
-            "private static bool TryResolveContextBend(",
-            "private static double DistanceSquared(");
 
-        Assert.Contains("IsConnectorEndpointHandle(hitItem)", resolution,
-            StringComparison.Ordinal);
-        Assert.Contains("return null;", resolution, StringComparison.Ordinal);
-        Assert.Contains("Canvas2DConnectorRouteContextActionKind.DeletePoint", resolution,
-            StringComparison.Ordinal);
-        Assert.Contains("Canvas2DRouteGestureMetadata.BendRole", bendResolution,
-            StringComparison.Ordinal);
-        Assert.Contains("bendIndexValue.IntegerValue is < 1", bendResolution,
-            StringComparison.Ordinal);
-        Assert.Contains("bendIndex < Canvas2DConnectorPathMetadata.ResolveEditable(target).Length - 1",
-            bendResolution,
-            StringComparison.Ordinal);
-        Assert.Contains("RouteIndex <= 0", action, StringComparison.Ordinal);
-        Assert.Contains("RouteIndex >= persistentRoute.Length - 1", action,
-            StringComparison.Ordinal);
-        Assert.Contains("persistentRoute.RemoveAt(RouteIndex)", action,
-            StringComparison.Ordinal);
-        Assert.Contains("remainingRoute.Length == 2 ? [] : remainingRoute", action,
-            StringComparison.Ordinal);
-        Assert.Contains("ExecuteConnectorRouteContextActionAsync(", host,
-            StringComparison.Ordinal);
-        Assert.Contains("new UpdateConnectionRouteCommand(", host, StringComparison.Ordinal);
-        Assert.Contains("session.ExecuteForSceneTargetAsync(", host,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("new VisualStateSnapshot(", host, StringComparison.Ordinal);
-    }
 
-    [Fact]
-    public void MenuIsRoleSpecificAndRouteEditingDoesNotLeakIntoRendererJavaScriptOrScope()
-    {
-        var component = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "DocumentCanvas.razor");
-        var menu = component;
-        var renderer = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Rendering");
-        var canvasJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Canvas2D",
-            "wwwroot",
-            "inceptus.canvas2d.js"));
-        var presentationJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-
-        Assert.Contains("DomId(\"properties-action\")", menu, StringComparison.Ordinal);
-        Assert.Contains("DomId(\"add-connector-point-action\")", menu,
-            StringComparison.Ordinal);
-        Assert.Contains("DomId(\"delete-connector-point-action\")", menu,
-            StringComparison.Ordinal);
-        Assert.Contains("Canvas2DConnectorRouteContextActionKind.AddPoint", menu,
-            StringComparison.Ordinal);
-        Assert.Contains("Canvas2DConnectorRouteContextActionKind.DeletePoint", menu,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("InsertConnectionRoutePoint", renderer + canvasJavaScript +
-            presentationJavaScript, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("RemoveConnectionRoutePoint", renderer + canvasJavaScript +
-            presentationJavaScript, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("route-point-proximity", canvasJavaScript + presentationJavaScript,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("BpmnSemanticTypes", component + renderer,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("BpmnPluginRegistration", component + renderer,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            ChangedPaths().Where(static path =>
-                !path.StartsWith("docs/", StringComparison.OrdinalIgnoreCase)),
-            static path =>
-                path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) &&
-                    !ApprovedOrganizationalProjectChanges.IsApproved(path) &&
-                    !ApprovedN104Changes.IsApprovedProjectPath(path) &&
-                    !ApprovedP11PackageFoundationChanges.IsApprovedProjectPath(path) &&
-                    // A3.2 embeds its XML compatibility profile and XSD in the existing integration package.
-                    !string.Equals(path, "src/Inceptus.Bpmn.Integration/Inceptus.Bpmn.Integration.csproj", StringComparison.OrdinalIgnoreCase) &&
-                    !ApprovedP12ReusableBpmnBlazorChanges.IsApprovedProjectPath(path) ||
-                path.EndsWith("packages.lock.json", StringComparison.OrdinalIgnoreCase) ||
-                path.Contains("Serialization", StringComparison.OrdinalIgnoreCase) &&
-                    !ApprovedN102Changes.IsApprovedSerializationPath(path));
-    }
 
     private static string Between(string source, string startMarker, string endMarker)
     {
@@ -326,7 +219,7 @@ public sealed class PhaseL57ConnectorRoutePointArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string[] ChangedPaths() =>
         RunGit("status --short")

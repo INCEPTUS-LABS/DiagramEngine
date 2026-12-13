@@ -96,6 +96,9 @@ public sealed class BpmnCanvas2DSceneContributor : ICanvas2DSceneContributor, IC
         var items = new List<Canvas2DSceneItem>();
         var visualOverrides = new List<Canvas2DCanonicalSceneItemVisualOverride>();
         var palette = BpmnAppearanceSettings.Resolve(presentation?.Document.Metadata);
+        var labelsByVisual = presentation?.BaseSceneItems
+            .Where(static item => item.Geometry.Kind == Canvas2DSceneGeometryKind.Text)
+            .ToLookup(static item => item.Origin.VisualStateId);
         foreach (var node in graph.Nodes)
         {
             if (!BpmnSemanticTypes.IsFlowNode(node.Source.SemanticTypeId))
@@ -162,9 +165,7 @@ public sealed class BpmnCanvas2DSceneContributor : ICanvas2DSceneContributor, IC
                         item.PersistentAppearance, item.Metadata, item.Bounds, item.SpatialRegion,
                         item.ConnectorPresentationMapping, item.DerivedRegionMapping);
                 }
-                foreach (var label in presentation?.BaseSceneItems.Where(item =>
-                    item.Origin.VisualStateId == node.Source.VisualStateId &&
-                    item.Geometry.Kind == Canvas2DSceneGeometryKind.Text) ?? [])
+                foreach (var label in labelsByVisual?[node.Source.VisualStateId] ?? [])
                 {
                     var style = label.Style;
                     visualOverrides.Add(new(label.Id, label.Geometry, new Canvas2DSceneStyle(colours.Text, style.Stroke,

@@ -15,7 +15,8 @@ public sealed class SolutionArchitectureTests
     private const string BpmnBlazor = "Inceptus.DiagramEngine.Bpmn.Blazor";
     private const string Organizational = "Inceptus.DiagramEngine.Organizational";
     private const string Integration = "Inceptus.Bpmn.Integration";
-    private const string Blazor = "Inceptus.DiagramEngine.Blazor";
+    private const string Blazor = "Inceptus.DiagramEngine.Demo";
+    private const string CanvasBlazor = "Inceptus.DiagramEngine.Blazor";
 
     private static readonly IReadOnlyDictionary<string, string[]> ExpectedProductionGraph =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -25,13 +26,13 @@ public sealed class SolutionArchitectureTests
             [Canvas2D] = [Contracts, Runtime],
             [Bpmn] = [Contracts, Organizational],
             [Organizational] = [Contracts],
-            [BpmnBlazor] = [Bpmn, Canvas2D, Contracts, Organizational, Runtime],
             [Integration] = [Bpmn, Canvas2D, Contracts, Organizational, Runtime],
-            [Blazor] = [Integration, BpmnBlazor, Canvas2D, Contracts, Runtime],
+            [CanvasBlazor] = [Contracts, Canvas2D],
+            [Blazor] = [Integration, Bpmn, Organizational, CanvasBlazor, Canvas2D, Contracts, Runtime],
         };
 
     private static readonly string[] ProductionAssemblyNames =
-        [Contracts, Runtime, Canvas2D, Bpmn, Organizational, BpmnBlazor, Integration, Blazor];
+        [Contracts, Runtime, Canvas2D, Bpmn, Organizational, Integration, CanvasBlazor, Blazor];
 
     [Fact]
     public void ProductionProjectReferencesMatchTheApprovedGraphExactly()
@@ -111,7 +112,7 @@ public sealed class SolutionArchitectureTests
     {
         var buildProperties = XDocument.Load(Path.Combine(RepositoryRoot, "Directory.Build.props"));
 
-        Assert.Equal("1.2.0", ReadElementValue(buildProperties, "Version"));
+        Assert.Equal("2.0.1", ReadElementValue(buildProperties, "Version"));
         Assert.Equal("Robert Prokopczuk", ReadElementValue(buildProperties, "Authors"));
 
         var releaseTargets = XDocument.Load(Path.Combine(RepositoryRoot, "Directory.Build.targets"));
@@ -130,7 +131,8 @@ public sealed class SolutionArchitectureTests
         Assert.Equal("inceptus-nuget-icon.png", ReadElementValue(releaseTargets, "PackageIcon"));
         Assert.DoesNotContain(releaseTargets.Descendants(), element =>
             element.Name.LocalName is "RepositoryCommit" or "SourceRevisionId" or "PackageLicenseFile");
-        Assert.All(releaseTargets.Root!.Elements(), group =>
+        Assert.All(releaseTargets.Root!.Elements()
+            .Where(group => (string?)group.Attribute("Name") != "ConstrainDiagramEnginePackageDependencies"), group =>
             Assert.Equal("'$(IsPackable)' == 'true'", (string?)group.Attribute("Condition")));
 
         string[] releaseDocuments = ["README.md", "LICENSE", "RELEASE-NOTES.md", "THIRD-PARTY-NOTICES.md", "branding/inceptus-nuget-icon.png"];
@@ -151,19 +153,22 @@ public sealed class SolutionArchitectureTests
     }
 
     [Fact]
-    public void OnlyCanvas2DRuntimeFriendDependencyHasAMatchingPackageConstraint()
+    public void PackableFamilyUsesTheSharedExactPackageRangeConstraint()
     {
-        var constraints = GetProductionProjectPaths().SelectMany(pair =>
-            XDocument.Load(pair.Value).Descendants("_ProjectReferencesWithVersions")
-                .Select(element => (Project: pair.Key, Element: element))).ToArray();
-        var constraint = Assert.Single(constraints);
-        Assert.Equal(Canvas2D, constraint.Project);
-        Assert.Equal("@(_ProjectReferencesWithVersions)", (string?)constraint.Element.Attribute("Update"));
-        Assert.Equal("'%(_ProjectReferencesWithVersions.Filename)' == 'Inceptus.DiagramEngine.Runtime'",
-            (string?)constraint.Element.Attribute("Condition"));
-        Assert.Equal("[$(PackageVersion)]", constraint.Element.Element("ProjectVersion")?.Value);
-        Assert.Equal("_GetProjectReferenceVersions",
-            (string?)constraint.Element.Ancestors("Target").Single().Attribute("AfterTargets"));
+        Assert.All(GetProductionProjectPaths(), pair =>
+            Assert.Empty(XDocument.Load(pair.Value).Descendants("_ProjectReferencesWithVersions")));
+
+        var targets = XDocument.Load(Path.Combine(RepositoryRoot, "Directory.Build.targets"));
+        var constraint = Assert.Single(targets.Descendants("_ProjectReferencesWithVersions"));
+        Assert.Equal("@(_ProjectReferencesWithVersions)", (string?)constraint.Attribute("Update"));
+        Assert.Equal("[$(PackageVersion)]", constraint.Element("ProjectVersion")?.Value);
+        var target = Assert.Single(constraint.Ancestors("Target"));
+        Assert.Equal("_GetProjectReferenceVersions", (string?)target.Attribute("AfterTargets"));
+        Assert.Contains("'$(IsPackable)' == 'true'", (string?)target.Attribute("Condition"), StringComparison.Ordinal);
+        Assert.Contains("$(PackageId)", (string?)target.Attribute("Condition"), StringComparison.Ordinal);
+        var error = Assert.Single(target.Elements("Error"));
+        Assert.Contains("'%(_ProjectReferencesWithVersions.ProjectVersion)' != '$(PackageVersion)'",
+            (string?)error.Attribute("Condition"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -191,15 +196,15 @@ public sealed class SolutionArchitectureTests
                 "Organizational Profile semantics and plugin contributions for the Inceptus Diagram Engine.",
                 "inceptus;diagram-engine;organizational"
             ),
+            [CanvasBlazor] =
+            (
+                "Generic canvas-only surface for DiagramEngine sessions.",
+                "inceptus;diagram-engine;blazor;canvas"
+            ),
             [Canvas2D] =
             (
                 "Canvas2D browser editing session, interaction, scene, and renderer integration for the Inceptus Diagram Engine.",
                 "inceptus;diagram-engine;canvas2d;browser"
-            ),
-            [BpmnBlazor] =
-            (
-                "BPMN modeler components and browser presentation integration for the Inceptus Diagram Engine.",
-                "inceptus;diagram-engine;bpmn;blazor;modeler"
             ),
         };
 
@@ -245,7 +250,7 @@ public sealed class SolutionArchitectureTests
             File.ReadAllText(Path.Combine(RepositoryRoot, "global.json")));
         var sdk = globalConfiguration.RootElement.GetProperty("sdk");
 
-        Assert.Equal("10.0.403", sdk.GetProperty("version").GetString());
+        Assert.Equal("10.0.405", sdk.GetProperty("version").GetString());
         Assert.Equal("disable", sdk.GetProperty("rollForward").GetString());
         Assert.False(sdk.GetProperty("allowPrerelease").GetBoolean());
 
@@ -261,11 +266,11 @@ public sealed class SolutionArchitectureTests
                 StringComparer.Ordinal);
         var expectedVersions = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Microsoft.AspNetCore.Components.Web"] = "10.0.14",
-            ["Microsoft.AspNetCore.Components.WebAssembly"] = "10.0.14",
-            ["Microsoft.AspNetCore.Components.WebAssembly.DevServer"] = "10.0.14",
-            ["Microsoft.JSInterop"] = "10.0.14",
-            ["Microsoft.Extensions.Localization"] = "10.0.14",
+            ["Microsoft.AspNetCore.Components.Web"] = "10.0.16",
+            ["Microsoft.AspNetCore.Components.WebAssembly"] = "10.0.16",
+            ["Microsoft.AspNetCore.Components.WebAssembly.DevServer"] = "10.0.16",
+            ["Microsoft.JSInterop"] = "10.0.16",
+            ["Microsoft.Extensions.Localization"] = "10.0.16",
             ["Microsoft.NET.Test.Sdk"] = "18.11.0",
             ["xunit"] = "2.9.3",
             ["xunit.runner.visualstudio"] = "3.1.5",
@@ -285,12 +290,6 @@ public sealed class SolutionArchitectureTests
             [Runtime] = [],
             [Canvas2D] = ["Microsoft.JSInterop"],
             [Bpmn] = [],
-            [BpmnBlazor] =
-            [
-                "Microsoft.AspNetCore.Components.Web",
-                "Microsoft.Extensions.Localization",
-                "Microsoft.JSInterop",
-            ],
             [Organizational] = [],
             [Blazor] =
             [
@@ -341,7 +340,7 @@ public sealed class SolutionArchitectureTests
             [Canvas2D] = [Bpmn, Organizational, BpmnBlazor, Blazor],
             [Bpmn] = [Runtime, Canvas2D, BpmnBlazor, Blazor],
             [Organizational] = [Runtime, Canvas2D, Bpmn, BpmnBlazor, Blazor],
-            [BpmnBlazor] = [Blazor],
+            [CanvasBlazor] = [Bpmn, Organizational, Integration, Blazor],
         };
 
         foreach (var (assemblyName, forbidden) in forbiddenReferences)
@@ -900,6 +899,249 @@ public sealed class SolutionArchitectureTests
             "Inceptus.DiagramEngine.Contracts.Visuals.VisualPlacementMode",
             "Inceptus.DiagramEngine.Contracts.Visuals.ConnectorLabelPlacement",
             "Inceptus.DiagramEngine.Contracts.Visuals.VisualStateSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Documents.INativeDocumentService",
+            "Inceptus.DiagramEngine.Contracts.Documents.NativePreparationMode",
+            "Inceptus.DiagramEngine.Contracts.Documents.NativePreparationOptions",
+            "Inceptus.DiagramEngine.Contracts.Documents.NativeReadOptions",
+            "Inceptus.DiagramEngine.Contracts.Documents.PreparedDocument",
+            "Inceptus.DiagramEngine.Contracts.Documents.PreparedDocumentOrigin",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionArguments",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionCatalog",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionCompletionResult",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionCompletionStatus",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionDescriptor",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionOutcome",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionOutcome+Committed",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionOutcome+HistoryTransition",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionOutcome+HostInputRequested",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionOutcome+Inspection",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionOutcome+InteractionStarted",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionOutcome+NavigationChanged",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionOutcome+NoChange",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionOutcome+ProfileViewChanged",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionQuery",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ActionToken",
+            "Inceptus.DiagramEngine.Contracts.Hosting.AnchorPreference",
+            "Inceptus.DiagramEngine.Contracts.Hosting.AnchorRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.AnchorSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ArgumentField",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ArgumentSchema",
+            "Inceptus.DiagramEngine.Contracts.Hosting.Availability`1",
+            "Inceptus.DiagramEngine.Contracts.Hosting.CapturedTargetContext",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ClientPointRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.CommandAvailability",
+            "Inceptus.DiagramEngine.Contracts.Hosting.CommitReceipt",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ContextRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ContextRequest+Captured",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ContextRequest+Exact",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ContextRequest+Keyboard",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ContextRequest+Pointer",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ContextSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ContextSource",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ContextToken",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ContextUse",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagnosticPhase",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagramContributions",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagramLifecycle",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagramNotification",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagramNotificationKind",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagramPipelineContributions",
+            "Inceptus.DiagramEngine.Contracts.Hosting.FrameSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SurfaceSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagramRuntimeStatus",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagramSessionOptions",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagramState",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DiagramSurfaceStatus",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentCapture",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentGuard",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentInstallationExpectation",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentInstallationExpectation+Active",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentInstallationExpectation+Empty",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentPoint",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentTemplateDescriptor",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentTemplateRegistration",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentTemplateResult",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentTemplateResult+Created",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DocumentTemplateResult+Rejected",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditGuard",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditGuard+Document",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditGuard+Geometry",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditGuard+Selection",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditGuard+SelectionGeometry",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditGuard+View",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditIntent",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditIntent+ApplyProperties",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditIntent+Delete",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditIntent+Move",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditIntent+Reconnect",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditIntent+Resize",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditIntent+SetLabelPlacement",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditIntent+SetLabelText",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditIntent+SetRoute",
+            "Inceptus.DiagramEngine.Contracts.Hosting.EditOutcome",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ExactConnectorEndpoint",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ExactEndpointRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.GeometryGuard",
+            "Inceptus.DiagramEngine.Contracts.Hosting.HistoryGuard",
+            "Inceptus.DiagramEngine.Contracts.Hosting.HistoryReceipt",
+            "Inceptus.DiagramEngine.Contracts.Hosting.HostInputKind",
+            "Inceptus.DiagramEngine.Contracts.Hosting.HostInputRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramActions",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramCommands",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramContexts",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramDocuments",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramEditing",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramHistory",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramNavigation",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramPresentation",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramProperties",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramSelection",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramSession",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramSessionFactory",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramToolbox",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IDiagramViewport",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IdleRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IdleSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.IdleStages",
+            "Inceptus.DiagramEngine.Contracts.Hosting.INativeActionPolicy",
+            "Inceptus.DiagramEngine.Contracts.Hosting.INativeDocumentTemplate",
+            "Inceptus.DiagramEngine.Contracts.Hosting.INativeProfileViewPolicy",
+            "Inceptus.DiagramEngine.Contracts.Hosting.INativePropertyPolicy",
+            "Inceptus.DiagramEngine.Contracts.Hosting.InitialPresentationRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.InteractionIntent",
+            "Inceptus.DiagramEngine.Contracts.Hosting.InteractionKind",
+            "Inceptus.DiagramEngine.Contracts.Hosting.InteractionToken",
+            "Inceptus.DiagramEngine.Contracts.Hosting.LabelPlacement",
+            "Inceptus.DiagramEngine.Contracts.Hosting.LabelPlacement+Connector",
+            "Inceptus.DiagramEngine.Contracts.Hosting.LabelPlacement+Node",
+            "Inceptus.DiagramEngine.Contracts.Hosting.MappedPoint",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeAccessMode",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionCompletion",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionContext",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionDefinition",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionDependencies",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionEffect",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionGeometry",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionKey",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan+Command",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan+Edit",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan+History",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan+Inspect",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan+Interaction",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan+Navigate",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan+NoChange",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan+ProfileView",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlan+RequestInput",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlanResult",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlanResult+Ready",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlanResult+Rejected",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionPlanResult+Unavailable",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeActionRegistration",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeLoadBaseline",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeProfileViewRegistration",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativePropertyDefinition",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativePropertyRegistration",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeSaveCapture",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeSaveState",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeSaveStatus",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NativeTargetGeometry",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NavigationIntent",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NavigationIntent+OpenPresentation",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NavigationIntent+OpenScope",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NavigationIntent+Parent",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NavigationSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NavigationTarget",
+            "Inceptus.DiagramEngine.Contracts.Hosting.NewDocumentRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ObservationOptions",
+            "Inceptus.DiagramEngine.Contracts.Hosting.Operation`1",
+            "Inceptus.DiagramEngine.Contracts.Hosting.OperationDiagnostic",
+            "Inceptus.DiagramEngine.Contracts.Hosting.OperationEffect",
+            "Inceptus.DiagramEngine.Contracts.Hosting.OperationId",
+            "Inceptus.DiagramEngine.Contracts.Hosting.OperationStatus",
+            "Inceptus.DiagramEngine.Contracts.Hosting.Optional`1",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PlacementPreview",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PresentationPartKind",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PresentationPartRef",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PresentationPreferences",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ProfileViewRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ProfileViewSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyEditToken",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyField",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyPatch",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyPatchGroup",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertySheet",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyTarget",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyTarget+Document",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyTarget+Many",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyTarget+Model",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyTarget+Native",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PropertyValidation",
+            "Inceptus.DiagramEngine.Contracts.Hosting.QualifiedViewportAnchor",
+            "Inceptus.DiagramEngine.Contracts.Hosting.RegionRepresentationRef",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ReplacementRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.RepresentationPolicy",
+            "Inceptus.DiagramEngine.Contracts.Hosting.RoutingRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SaveCheckpoint",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ScopePoint",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SelectionGuard",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SelectionMode",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SelectionRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SelectionSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SemanticOwnerKind",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SessionGuard",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SessionGuards",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SessionLimits",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SurfaceLeaseId",
+            "Inceptus.DiagramEngine.Contracts.Hosting.SurfacePoint",
+            "Inceptus.DiagramEngine.Contracts.Hosting.TargetRef",
+            "Inceptus.DiagramEngine.Contracts.Hosting.TargetRef+Background",
+            "Inceptus.DiagramEngine.Contracts.Hosting.TargetRef+Relationship",
+            "Inceptus.DiagramEngine.Contracts.Hosting.TargetRef+SemanticElement",
+            "Inceptus.DiagramEngine.Contracts.Hosting.TargetRef+SpatialRegion",
+            "Inceptus.DiagramEngine.Contracts.Hosting.TargetRef+Visual",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ToolboxSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ToolDescriptor",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ToolRequest",
+            "Inceptus.DiagramEngine.Contracts.Hosting.Unit",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ValidationSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewGuard",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportIntent",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportIntent+ActualSize",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportIntent+FitContent",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportIntent+FitSelection",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportIntent+Pan",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportIntent+Reveal",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportIntent+Set",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportIntent+ZoomBy",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportIntent+ZoomTo",
+            "Inceptus.DiagramEngine.Contracts.Hosting.ViewportSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DecorationBatch",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DecorationGuard",
+            "Inceptus.DiagramEngine.Contracts.Hosting.DecorationReceipt",
+            "Inceptus.DiagramEngine.Contracts.Hosting.FrozenPresentationData",
+            "Inceptus.DiagramEngine.Contracts.Hosting.FrozenPresentationResources",
+            "Inceptus.DiagramEngine.Contracts.Hosting.GraphicalArtifact",
+            "Inceptus.DiagramEngine.Contracts.Hosting.GraphicalExportOptions",
+            "Inceptus.DiagramEngine.Contracts.Hosting.GraphicalFormat",
+            "Inceptus.DiagramEngine.Contracts.Hosting.PresentationCapture",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublicationProvenance",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedInitialView",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedMatrix",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedPoint",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedPresentation",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedPresentationConnector",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedPresentationItem",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedPresentationNode",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedProcessArtifact",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedProcessSnapshot",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedPublication",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedRect",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedRuntimeConfiguration",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedShellAssets",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedSource",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedTokenGraph",
+            "Inceptus.DiagramEngine.Contracts.Publishing.PublishedTokenNode",
         ];
         var actualTypeNames = LoadProductionAssembly(Contracts)
             .GetExportedTypes()
@@ -917,10 +1159,9 @@ public sealed class SolutionArchitectureTests
         string[] expectedTypeNames =
         [
             "Inceptus.DiagramEngine.Canvas2D.EditingSession.Canvas2DDecorationPresentation",
-            "Inceptus.DiagramEngine.Canvas2D.EditingSession.Canvas2DDecorationUpdateResult",
-            "Inceptus.DiagramEngine.Canvas2D.EditingSession.Canvas2DDecorationUpdateStatus",
             "Inceptus.DiagramEngine.Canvas2D.EditingSession.EditingSession",
             "Inceptus.DiagramEngine.Canvas2D.EditingSession.ConnectorRoutingStatePreparer",
+            "Inceptus.DiagramEngine.Canvas2D.EditingSession.DiagramSessionFactory",
             "Inceptus.DiagramEngine.Canvas2D.EditingSession.EditingSessionAttachResult",
             "Inceptus.DiagramEngine.Canvas2D.EditingSession.EditingSessionAccessMode",
             "Inceptus.DiagramEngine.Canvas2D.EditingSession.EditingSessionAttachStatus",
@@ -932,17 +1173,8 @@ public sealed class SolutionArchitectureTests
             "Inceptus.DiagramEngine.Canvas2D.EditingSession.EditingSessionState",
             "Inceptus.DiagramEngine.Canvas2D.EditingSession.EditingSessionStateChangedEventArgs",
             "Inceptus.DiagramEngine.Canvas2D.EditingSession.EditingSessionStatus",
-            "Inceptus.DiagramEngine.Canvas2D.Export.Canvas2DGraphicalExporter",
-            "Inceptus.DiagramEngine.Canvas2D.Export.GraphicalExportArtifact",
-            "Inceptus.DiagramEngine.Canvas2D.Export.GraphicalExportFormat",
-            "Inceptus.DiagramEngine.Canvas2D.Export.GraphicalExportOptions",
-            "Inceptus.DiagramEngine.Canvas2D.Export.GraphicalExportPreparationResult",
-            "Inceptus.DiagramEngine.Canvas2D.Export.GraphicalExportPreparer",
-            "Inceptus.DiagramEngine.Canvas2D.Export.GraphicalExportResources",
-            "Inceptus.DiagramEngine.Canvas2D.Export.GraphicalExportResult",
-            "Inceptus.DiagramEngine.Canvas2D.Export.GraphicalExportStatus",
-            "Inceptus.DiagramEngine.Canvas2D.Export.PreparedGraphicalScene",
-            "Inceptus.DiagramEngine.Canvas2D.Export.SvgGraphicalExporter",
+            "Inceptus.DiagramEngine.Canvas2D.Export.DiagramGraphicalExporter",
+            "Inceptus.DiagramEngine.Canvas2D.Export.IDiagramGraphicalExporter",
             "Inceptus.DiagramEngine.Canvas2D.HitTesting.Canvas2DSceneHitTestConfiguration",
             "Inceptus.DiagramEngine.Canvas2D.HitTesting.Canvas2DSceneHitTestResult",
             "Inceptus.DiagramEngine.Canvas2D.HitTesting.Canvas2DSceneHitTestService",
@@ -956,26 +1188,9 @@ public sealed class SolutionArchitectureTests
             "Inceptus.DiagramEngine.Canvas2D.Interaction.Canvas2DInteractionStatus",
             "Inceptus.DiagramEngine.Canvas2D.Interaction.Canvas2DNodeLabelContextAction",
             "Inceptus.DiagramEngine.Canvas2D.Interaction.Canvas2DPointerInput",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.EditingSessionPresentationCapture",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.EditingSessionPresentationCaptureResult",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.EditingSessionPresentationCaptureStatus",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedInitialView",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedMatrix",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedPoint",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedPublication",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedPresentation",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedPresentationConnector",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedPresentationItem",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedPresentationNode",
             "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedProcessPackage",
             "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedProcessPackageBuildResult",
             "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedProcessPackageBuilder",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedProcessSnapshot",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedRect",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedRuntimeConfiguration",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedSource",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedTokenGraph",
-            "Inceptus.DiagramEngine.Canvas2D.Publishing.PublishedTokenNode",
             "Inceptus.DiagramEngine.Canvas2D.Rendering.Canvas2DFontResource",
             "Inceptus.DiagramEngine.Canvas2D.Rendering.Canvas2DRenderer",
             "Inceptus.DiagramEngine.Canvas2D.Rendering.Canvas2DRendererConfiguration",
@@ -1000,58 +1215,11 @@ public sealed class SolutionArchitectureTests
     }
 
     [Fact]
-    public void BpmnBlazorExportsTheApprovedFacadeWhileKeepingItsCompositionAndHostInternal()
+    public void RetiredBpmnRclHasNoSourceProjectOrProductionReference()
     {
-        string[] requiredTypeNames =
-        [
-            "Inceptus.DiagramEngine.Bpmn.Blazor.IBpmnModelerStartupDocumentProvider",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Components.DocumentCanvas",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Components.InceptusBpmnModeler",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Components.ToolboxPanel",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerDocumentChangeKind",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerDisplayMode",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerOperation",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerReadyEventArgs",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerDocumentChangedEventArgs",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerOperationFailedEventArgs",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerOperationStatus",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerDocumentResult",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerFileArtifact",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerFileResult",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerNativeImportOptions",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerNativeSaveStatus",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnModelerSaveCheckpoint",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnApplicationAction",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnApplicationActionContext",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnApplicationActionIcon",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnApplicationActionResult",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnApplicationActionHandler",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnApplicationActionProvider",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnApplicationActionInvocationEventArgs",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.BpmnDecorationAttachment",
-            "Microsoft.Extensions.DependencyInjection.BpmnModelerServiceCollectionExtensions",
-        ];
-        var assembly = LoadProductionAssembly(BpmnBlazor);
-        var actualTypeNames = assembly
-            .GetExportedTypes()
-            .Select(type => type.FullName)
-            .Where(name => name is not null)
-            .Cast<string>()
-            .ToHashSet(StringComparer.Ordinal);
-
-        Assert.All(requiredTypeNames, typeName => Assert.Contains(typeName, actualTypeNames));
-
-        string[] internalTypeNames =
-        [
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Composition.BpmnModelerComposition",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Composition.BpmnModelerCompositionFactory",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Presentation.DocumentCanvasHost",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Presentation.BpmnModelerFacade",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Presentation.BpmnModelerDocumentNotificationSource",
-            "Inceptus.DiagramEngine.Bpmn.Blazor.Presentation.BpmnModelerNotifications",
-        ];
-        Assert.All(internalTypeNames, typeName =>
-            Assert.False(assembly.GetType(typeName, throwOnError: true)!.IsVisible));
+        Assert.False(File.Exists(Path.Combine(RepositoryRoot, "src", BpmnBlazor, BpmnBlazor + ".csproj")));
+        foreach (var name in ProductionAssemblyNames)
+            Assert.DoesNotContain(LoadProductionAssembly(name).GetReferencedAssemblies(), reference => reference.Name == BpmnBlazor);
     }
 
     [Fact]
@@ -1063,25 +1231,15 @@ public sealed class SolutionArchitectureTests
             .Where(name => name is not null)
             .Cast<string>();
 
-        Assert.Equal(["Inceptus.DiagramEngine.Blazor.App", "Inceptus.DiagramEngine.Blazor.Demo.BpmnDemoHost",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoAnnotations",
-            // The source-only component's typed parameter carries its application-owned example state.
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoApplicationActionExample",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoApplicationActions",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoApplicationInspectorVerification",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoApplicationLabels",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoApplicationLayout",
-            // Opt-in source Demo inputs; these are not packaged modeler API contracts.
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoApplicationOutcome",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoApplicationRegistration",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoApplicationVerificationControls",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoCultureControls",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoMaintenance",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoModeNavigation",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoNativeInformation",
-            "Inceptus.DiagramEngine.Blazor.Demo.DemoVerificationControls",
-            "Inceptus.DiagramEngine.Blazor.Demo.ReadOnlyBpmnDemoHost",
-            "Inceptus.DiagramEngine.Blazor.Pages.Editable", "Inceptus.DiagramEngine.Blazor.Pages.ReadOnly", "Inceptus.DiagramEngine.Blazor.Pages.Simulation"], actualTypeNames.Order(StringComparer.Ordinal));
+        Assert.Equal([
+            "Inceptus.DiagramEngine.Demo.App",
+            "Inceptus.DiagramEngine.Demo.Demo.CanvasSurfaceDemo",
+            "Inceptus.DiagramEngine.Demo.Demo.DemoWorkspaceMode",
+            "Inceptus.DiagramEngine.Demo.Demo.Editor",
+            "Inceptus.DiagramEngine.Demo.Demo.WorkspaceIcon",
+            "Inceptus.DiagramEngine.Demo.Pages.Editable",
+            "Inceptus.DiagramEngine.Demo.Pages.ReadOnly",
+            "Inceptus.DiagramEngine.Demo.Pages.Simulation"], actualTypeNames.Order(StringComparer.Ordinal));
     }
 
     [Fact]

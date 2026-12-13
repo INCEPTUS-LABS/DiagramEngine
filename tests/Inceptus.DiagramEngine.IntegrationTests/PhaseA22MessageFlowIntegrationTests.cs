@@ -1,7 +1,7 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+
+
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Contracts.Canvas2D;
@@ -18,7 +18,7 @@ using Inceptus.DiagramEngine.Contracts.Visuals;
 using Inceptus.DiagramEngine.Organizational.Commands;
 using Inceptus.DiagramEngine.Organizational.Profiles;
 using Inceptus.DiagramEngine.Runtime.Documents;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
+
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -31,9 +31,9 @@ public sealed class PhaseA22MessageFlowIntegrationTests
     [InlineData(null, true)]
     [InlineData(null, true, true)]
     [InlineData(null, false, false, true)]
-    public async Task ProductionHostMessageFlowPropertiesManualRouteAndLabelReopenWithExactOwnedState(bool? moveLane, bool appendPool, bool assignFromAbove = false, bool unassignPool = false)
+    public async Task NativeMessageFlowPropertiesManualRouteAndLabelReopenWithExactOwnedState(bool? moveLane, bool appendPool, bool assignFromAbove = false, bool unassignPool = false)
     {
-        var sample = await BpmnPoolDemoStartupDocumentProvider.Instance.GetInitialDocumentAsync();
+        var sample = await BpmnPoolDemoStartupDocumentProvider.GetInitialDocumentAsync();
         var initial = sample.CaptureSnapshot();
         if (moveLane is not null)
         {
@@ -46,8 +46,8 @@ public sealed class PhaseA22MessageFlowIntegrationTests
                     new VisualStateSnapshot(Visual("review-next"), Id("review-next"), new(270, 25), new(140, 80), VisualPlacementMode.Pinned)),
                     initial.VisualModel.ProfileElementPresentations), initial.Metadata);
         }
-        var composition = await new BpmnModelerCompositionFactory(initialDocument: initial).CreateAsync();
-        await using var source = await HostHarness.CreateAsync(composition);
+        var composition = await NativeBpmnTestPipeline.CreateAsync(initial);
+        await using var source = await NativeSessionFixture.CreateAsync(composition);
         var document = source.Composition.Document;
         var initialRegions = document.CaptureSnapshot().VisualModel.RoutingScopes!.Value.Single().Geometry.Regions;
         RectD InitialBounds(string name) => initialRegions.Single(region => region.ContainerSemanticElementId == Id(name)).ContentBounds!.Value;
@@ -82,13 +82,12 @@ public sealed class PhaseA22MessageFlowIntegrationTests
 
         await source.Session.UpdateEditorStateAsync(new EditorStateSnapshot(selection: [Visual("message")]));
         await source.Session.WaitForIdleAsync();
-        var properties = Assert.IsType<DocumentCanvasPropertySnapshot>(await source.Host.OpenPropertiesAsync(Visual("message")));
-        Assert.False(properties.CanEditType);
-        var draft = new DocumentCanvasPropertiesDraft(properties) { RoutingTypeValue = "manual" };
-        Assert.Single(draft.DataFields).EditorValue = "Order dispatched";
-        Assert.True(source.Host.UpdatePropertiesFormState(true, Visual("message"), draft.IsDirty));
-        Assert.True((await source.Host.ApplyPropertiesAsync(draft)).Succeeded);
-        Assert.True(source.Host.UpdatePropertiesFormState(false, null, false));
+        var properties = source.Inspect(Visual("message"));
+        Assert.Empty(properties.AllowedTypes);
+        await source.ApplyAsync(Visual("message"), new Inceptus.DiagramEngine.Contracts.Hosting.PropertyPatch(
+            System.Collections.Immutable.ImmutableDictionary<string, Inceptus.DiagramEngine.Contracts.Properties.PropertyValue>.Empty
+                .Add("name", Inceptus.DiagramEngine.Contracts.Properties.PropertyValue.FromText("Order dispatched"))
+                .Add("visual:routing", Inceptus.DiagramEngine.Contracts.Properties.PropertyValue.FromText("Manual"))));
         var route = Assert.Single(document.CaptureSnapshot().VisualModel.EnumerateConnectorRoutingRecords(), record => record.VisualStateId == Visual("message"));
         Assert.Equal(ConnectorRoutingType.Manual, route.RoutingType);
         Assert.True((await source.Session.ExecuteAsync(new UpdateConnectionRouteCommand(document.DocumentId, document.Revision,
@@ -123,9 +122,9 @@ public sealed class PhaseA22MessageFlowIntegrationTests
             Assert.Equal(beforeRecords.Single(record => record.VisualStateId == Visual("unrelated")),
                 afterRecords.Single(record => record.VisualStateId == Visual("unrelated")));
             Assert.Single(source.Scene.Items, item => item.Geometry.Content == "Company A");
-            await source.Host.UndoAsync();
+            await source.UndoAsync();
             Assert.Equal(beforeMove.VisualModel.RoutingScopes!.Value.AsEnumerable(), document.CaptureSnapshot().VisualModel.RoutingScopes!.Value);
-            await source.Host.RedoAsync();
+            await source.RedoAsync();
             Assert.Equal(afterMove.VisualModel.RoutingScopes!.Value.AsEnumerable(), document.CaptureSnapshot().VisualModel.RoutingScopes!.Value);
         }
         if (appendPool || unassignPool)
@@ -199,18 +198,17 @@ public sealed class PhaseA22MessageFlowIntegrationTests
             Assert.Equal(oldRecords.Single(record => record.VisualStateId == Visual("message")).ManualDefinition!.Value.AsEnumerable(),
                 records.Single(record => record.VisualStateId == Visual("message")).ManualDefinition!.Value);
             Assert.All(records, record => Assert.Equal(ConnectorRoutingOutcome.Path, record.Outcome));
-            await source.Host.UndoAsync();
+            await source.UndoAsync();
             Assert.Equal(beforeAssignment.VisualModel.RoutingScopes!.Value.AsEnumerable(), document.CaptureSnapshot().VisualModel.RoutingScopes!.Value);
-            await source.Host.RedoAsync();
+            await source.RedoAsync();
             Assert.Equal(assigned.VisualModel.RoutingScopes!.Value.AsEnumerable(), document.CaptureSnapshot().VisualModel.RoutingScopes!.Value);
         }
         var expected = document.CaptureSnapshot();
-        var exported = await source.Host.ExportNativeDocumentAsync();
-        Assert.True(exported.Succeeded, string.Join("; ", exported.Diagnostics.Select(diagnostic => diagnostic.Message)));
-        var imported = NativeDocumentSerializer.Import(exported.Payload.AsMemory(), composition.Configuration.ConnectorAnchorPolicyProvider);
+        var exported = NativeDocumentSerializer.Export(document.CaptureSnapshot());
+        var imported = NativeDocumentSerializer.Import(exported.AsMemory(), composition.Configuration.ConnectorAnchorPolicyProvider);
         Assert.True(imported.Succeeded, string.Join("; ", imported.Diagnostics.Select(diagnostic => diagnostic.Message)));
-        var reopenedComposition = await new BpmnModelerCompositionFactory(initialDocument: imported.Document!.CaptureSnapshot()).CreateAsync();
-        await using var reopened = await HostHarness.CreateAsync(reopenedComposition);
+        var reopenedComposition = await NativeBpmnTestPipeline.CreateAsync(imported.Document!.CaptureSnapshot());
+        await using var reopened = await NativeSessionFixture.CreateAsync(reopenedComposition);
         Assert.IsType<ProcessScopePresentationContext>(reopened.State.PresentationContext);
         Assert.Equal(0, reopened.State.HistoryStatus.EntryCount);
         Assert.Equal(expected, reopened.Composition.Document.CaptureSnapshot());
@@ -224,7 +222,7 @@ public sealed class PhaseA22MessageFlowIntegrationTests
         Assert.True(ConnectorLabelPlacement.TryRead(reopened.Composition.Document.VisualModel.VisualStates.Single(
             visual => visual.Id == Visual("message")).Properties, out var actualPlacement));
         Assert.Equal(placement, actualPlacement);
-        Assert.Equal(exported.Payload.ToArray(), (await reopened.Host.ExportNativeDocumentAsync()).Payload.ToArray());
+        Assert.Equal(exported.ToArray(), NativeDocumentSerializer.Export(reopened.Composition.Document.CaptureSnapshot()).ToArray());
     }
 
     private static SemanticElementId Id(string name) => new("demo:pools:" + name);

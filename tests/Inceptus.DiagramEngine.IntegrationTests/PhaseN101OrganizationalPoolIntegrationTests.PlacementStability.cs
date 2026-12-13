@@ -1,4 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -132,10 +133,9 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
         {
             // A1.2.14 intentionally replaces centre-only insertion and automatic destination
             // growth with complete candidate containment before any command is planned.
-            fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:task"));
-            var result = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session,
+            var result = await fixture.PlaceAsync(new ToolboxItemId("bpmn:toolbox:task"),
                 fixture.Css(region.MapLocalToScene(center)));
-            Assert.False(result.IsCommitted);
+            Assert.False(result.Succeeded);
             Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "TOOLBOX_PLACEMENT_OUTSIDE_REGION");
             Assert.Same(before.Document, fixture.Document);
             Assert.Equal(before.State.HistoryStatus, fixture.State.HistoryStatus);
@@ -261,19 +261,16 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
         var region = PlacementRegion(fixture, poolId);
         var scenePoint = region.MapLocalToScene(canonicalCenter);
         Assert.True(region.Bounds.Contains(scenePoint), $"{canonicalCenter} is outside {region.MapSceneToLocal(region.Bounds)}.");
-        fixture.ToolboxSelection.Select(new ToolboxItemId($"bpmn:toolbox:{type}"));
-        var result = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session, fixture.Css(scenePoint));
-        Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
+        var result = await fixture.PlaceAsync(new ToolboxItemId($"bpmn:toolbox:{type}"), fixture.Css(scenePoint));
+        Assert.True(result.Succeeded, Diagnostics(result.Diagnostics));
         await WaitForReadyAsync(fixture.Session);
-        var visual = fixture.Visual(Assert.IsType<VisualStateId>(result.CreatedVisualStateId));
+        var visual = fixture.Visual(Assert.IsType<VisualStateId>(result.Plan!.CreatedVisualStateId));
         var halfSize = new VectorD(visual.Size.Width / 2d, visual.Size.Height / 2d);
         Assert.Equal(canonicalCenter - halfSize, visual.Position);
         Assert.Equal(scenePoint - halfSize, fixture.Node(visual.Id).Bounds.TopLeft);
         Assert.Equal(poolId, AssignedPool(fixture.Document, visual.SemanticElementId));
         Assert.Equal(before.DocumentRevision.Increment(), fixture.State.DocumentRevision);
         Assert.Equal(before.HistoryStatus.EntryCount + 1, fixture.State.HistoryStatus.EntryCount);
-        Assert.Equal(visual.Id, Assert.Single(fixture.State.EditorState.Selection));
-        Assert.Null(fixture.State.EditorState.SemanticSceneSelection);
         Assert.Equal(before.ActiveScopeId, fixture.State.ActiveScopeId);
         return visual;
     }
@@ -328,7 +325,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
     {
         internal static async Task<DragFixture> CreateAdoptedDemoForPlacementAsync()
         {
-            var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+            var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
             var attached = await EditingSession.AttachAsync(composition.Document, await CreateRendererAsync(), composition.Configuration);
             Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
             var fixture = new DragFixture(Assert.IsType<EditingSession>(attached.Session), composition);

@@ -169,7 +169,7 @@ public sealed class PhaseD1ArchitectureTests
             type.Namespace?.StartsWith("Inceptus.DiagramEngine.Runtime", StringComparison.Ordinal) == true ||
             type.Namespace?.StartsWith("Inceptus.DiagramEngine.Canvas2D", StringComparison.Ordinal) == true ||
             type.Namespace?.StartsWith("Inceptus.DiagramEngine.Bpmn", StringComparison.Ordinal) == true ||
-            type.Namespace?.StartsWith("Inceptus.DiagramEngine.Blazor", StringComparison.Ordinal) == true);
+            type.Namespace?.StartsWith("Inceptus.DiagramEngine.Demo", StringComparison.Ordinal) == true);
     }
 
     [Fact]

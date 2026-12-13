@@ -203,12 +203,16 @@ public sealed partial class EditingSession
 
     // Every persistent session submission reaches this boundary while holding _commandGate.
     // The mode is fixed at attachment, so no command type or restoration policy can bypass it.
-    private ValueTask<HistoryOperationResult> ExecuteCommandUnderGateAsync(
-        ICommand command,
-        CancellationToken cancellationToken) =>
-        _accessMode == EditingSessionAccessMode.ReadOnly
-            ? ValueTask.FromResult(ReadOnlyHistoryResult(command, CaptureState(), cancellationToken))
-            : History.ExecuteAsync(_commandProcessor, command, cancellationToken);
+    private async ValueTask<HistoryOperationResult> ExecuteCommandUnderGateAsync(
+        ICommand command, CancellationToken cancellationToken)
+    {
+        var result = _accessMode == EditingSessionAccessMode.ReadOnly
+            ? ReadOnlyHistoryResult(command, CaptureState(), cancellationToken)
+            : await History.ExecuteAsync(_commandProcessor, command, cancellationToken).ConfigureAwait(false);
+        if (_hostingOptions is not null && result.IsCommitted)
+            lock (_sync) RecordHostingCommit(result);
+        return result;
+    }
 
     private static HistoryOperationResult ReadOnlyHistoryResult(
         ICommand? command,

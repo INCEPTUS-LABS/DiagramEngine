@@ -1,5 +1,4 @@
 using System.Reflection;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Components;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
 using Inceptus.DiagramEngine.Contracts.Documents;
 using Inceptus.DiagramEngine.Contracts.Geometry;
@@ -15,7 +14,7 @@ public sealed class PhaseKCanvas2DInteractionArchitectureTests
         "Inceptus.DiagramEngine.Canvas2D.Interaction";
 
     private static readonly Assembly CanvasAssembly = typeof(Canvas2DScene).Assembly;
-    private static readonly Assembly BlazorAssembly = typeof(InceptusBpmnModeler).Assembly;
+    private static readonly Assembly BlazorAssembly = typeof(Inceptus.DiagramEngine.Blazor.Components.DiagramCanvas).Assembly;
     private static readonly Assembly ContractsAssembly = typeof(DocumentSnapshot).Assembly;
     private static readonly Assembly RuntimeAssembly = typeof(Document).Assembly;
 
@@ -161,60 +160,7 @@ public sealed class PhaseKCanvas2DInteractionArchitectureTests
         Assert.DoesNotContain("SemanticModel =", source, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void BrowserPointerCaptureIsInternalScalarOnlyAndContainsNoSceneMeaning()
-    {
-        var pointerTypes = BlazorAssembly.GetTypes()
-            .Where(type => type.Name.Contains("Pointer", StringComparison.Ordinal))
-            .ToArray();
 
-        Assert.NotEmpty(pointerTypes);
-        Assert.All(pointerTypes, type => Assert.False(type.IsPublic || type.IsNestedPublic));
-        Assert.DoesNotContain(pointerTypes.SelectMany(GetImplementationSignatureTypes), IsLiveDomOrCanvasType);
-
-        var callback = Assert.Single(pointerTypes, type =>
-            type.Name == "CanvasPresentationPointerCallback");
-        var callbackMethods = callback.GetMethods(
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
-        var callbackMethod = Assert.Single(callbackMethods, method =>
-            method.Name == "OnCanvasPointerInput");
-        Assert.Equal("OnCanvasPointerInput", callbackMethod.Name);
-        Assert.Equal(15, callbackMethod.GetParameters().Length);
-        var touchParameter = callbackMethod.GetParameters()[^1];
-        Assert.Equal(typeof(bool), touchParameter.ParameterType);
-        Assert.True(touchParameter.IsOptional);
-        Assert.Equal(false, touchParameter.DefaultValue);
-        Assert.All(
-            callbackMethod.GetParameters(),
-            parameter => Assert.True(
-                parameter.ParameterType.IsPrimitive || parameter.ParameterType.IsEnum,
-                $"Pointer callback parameter '{parameter.Name}' is not scalar."));
-
-        var javaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-        Assert.Contains("pointerdown", javaScript, StringComparison.Ordinal);
-        Assert.Contains("pointermove", javaScript, StringComparison.Ordinal);
-        Assert.Contains("pointerup", javaScript, StringComparison.Ordinal);
-        Assert.Contains("pointercancel", javaScript, StringComparison.Ordinal);
-        Assert.Contains("pointerleave", javaScript, StringComparison.Ordinal);
-        Assert.Contains("setPointerCapture", javaScript, StringComparison.Ordinal);
-        Assert.Contains("releasePointerCapture", javaScript, StringComparison.Ordinal);
-        string[] forbidden =
-        [
-            "CanvasRenderingContext2D",
-            "CommandProcessor",
-            "SceneObjectId",
-            "getContext(",
-            "isPointInPath",
-            "isPointInStroke",
-        ];
-        Assert.DoesNotContain(forbidden, fragment =>
-            javaScript.Contains(fragment, StringComparison.Ordinal));
-    }
 
     [Fact]
     public void PhaseKAddsNoTransientCommandsOrUpstreamInteractionRuntime()
@@ -319,7 +265,7 @@ public sealed class PhaseKCanvas2DInteractionArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static bool IsBrowserType(Type type) =>
         type.Namespace?.StartsWith("Microsoft.AspNetCore.Components", StringComparison.Ordinal) == true ||

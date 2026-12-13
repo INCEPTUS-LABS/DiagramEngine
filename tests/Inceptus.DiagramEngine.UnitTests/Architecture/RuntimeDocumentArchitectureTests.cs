@@ -35,6 +35,7 @@ public sealed class RuntimeDocumentArchitectureTests
             "Inceptus.DiagramEngine.Runtime.Documents.DocumentFactory",
             "Inceptus.DiagramEngine.Runtime.Documents.DocumentReconstructor",
             "Inceptus.DiagramEngine.Runtime.Documents.NativeDocumentSerializer",
+            "Inceptus.DiagramEngine.Runtime.Documents.NativeDocumentService",
             "Inceptus.DiagramEngine.Runtime.EditorState.EditorStateStore",
             "Inceptus.DiagramEngine.Runtime.History.HistoryManager",
             "Inceptus.DiagramEngine.Runtime.Layout.LayoutEngine",

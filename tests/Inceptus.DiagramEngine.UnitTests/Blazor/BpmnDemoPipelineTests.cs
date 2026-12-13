@@ -1,6 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Contracts.Toolbox;
@@ -23,7 +22,7 @@ public sealed class BpmnDemoPipelineTests
     public void EmbeddedNativeSampleIncludesCorrectedSpatialResizeV2Contracts()
     {
         using var stream = typeof(BpmnDemoPipeline).Assembly.GetManifestResourceStream(
-            "Inceptus.DiagramEngine.Blazor.Demo.bpmn-demo.inceptus.json");
+            "Inceptus.DiagramEngine.Demo.Demo.bpmn-demo.inceptus.json");
         Assert.NotNull(stream);
         using var payload = new MemoryStream();
         stream.CopyTo(payload);
@@ -38,7 +37,7 @@ public sealed class BpmnDemoPipelineTests
     [Fact]
     public async Task EmbeddedNativeSamplePreservesTheAcceptedBranchingDemoModel()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var snapshot = composition.Document.CaptureSnapshot();
 
         Assert.Equal(BpmnDemoPipeline.DemoDocumentId, snapshot.DocumentId);
@@ -651,7 +650,7 @@ public sealed class BpmnDemoPipelineTests
     [Fact]
     public async Task CompositionCombinesBpmnAndOrganizationalRegistrationsAndCompletesOneRootPipeline()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var configuration = composition.Configuration;
         var snapshot = composition.Document.CaptureSnapshot();
 
@@ -671,10 +670,7 @@ public sealed class BpmnDemoPipelineTests
             BpmnPluginRegistration.N100.HistoryPolicies.AddRange(OrganizationalRegistration().HistoryPolicies)
                 .Select(static item => item.TypeId),
             configuration.HistoryPolicies.Select(static item => item.TypeId));
-        Assert.Equal(
-            BpmnPluginRegistration.N100.PropertiesSchemas.AddRange(OrganizationalRegistration().PropertiesSchemas)
-                .OrderBy(static schema => schema.SemanticTypeId.Value, StringComparer.Ordinal),
-            composition.PropertiesSchemaCatalog.Schemas.AsEnumerable());
+        Assert.Equal("bpmn:properties", Assert.Single(composition.Contributions.NativeProperties).PolicyId);
         Assert.Equal(
             BpmnPluginRegistration.N100.ConnectorEndpointReconnectionRegistrations
                 .OrderBy(static registration => registration.ReconnectionId.Value, StringComparer.Ordinal),
@@ -692,31 +688,22 @@ public sealed class BpmnDemoPipelineTests
         Assert.Equal(
             BpmnPluginRegistration.N100.ModelProfileDefinitions.AsEnumerable(),
             configuration.ModelProfileCatalog.Definitions.AsEnumerable());
-        Assert.Equal(
-            OrganizationalRegistration().BackgroundActions.AsEnumerable(),
-            composition.BackgroundActionCatalog.Definitions.AsEnumerable());
-        Assert.Equal(
-            OrganizationalRegistration().SemanticSceneCommandActions.AsEnumerable(),
-            composition.SemanticSceneCommandActionCatalog.Definitions.AsEnumerable());
-        Assert.Equal(
-            OrganizationalRegistration().SemanticSceneViewActions
-                .OrderBy(static definition => definition.Order)
-                .ThenBy(static definition => definition.Id.Value, StringComparer.Ordinal),
-            composition.SemanticSceneViewActionCatalog.Definitions.AsEnumerable());
+        Assert.Equal(["bpmn:native-actions", "organizational:native-actions"],
+            composition.Contributions.NativeActions.Select(p => p.PolicyId));
 
         var expectedToolbox = new ToolboxCatalog(
             BpmnPluginRegistration.N100.ToolboxContributions);
         Assert.Equal(
             expectedToolbox.Sections.Select(static section => section.SectionId),
-            BpmnModelerCompositionFactory.ToolboxCatalog.Sections.Select(
+            composition.Contributions.Toolbox.Sections.Select(
                 static section => section.SectionId));
         Assert.Equal(
             expectedToolbox.Groups.Select(static group => group.GroupId),
-            BpmnModelerCompositionFactory.ToolboxCatalog.Groups.Select(
+            composition.Contributions.Toolbox.Groups.Select(
                 static group => group.GroupId));
         Assert.Equal(
             expectedToolbox.Items.Select(static item => item.ItemId),
-            BpmnModelerCompositionFactory.ToolboxCatalog.Items.Select(
+            composition.Contributions.Toolbox.Items.Select(
                 static item => item.ItemId));
         Assert.Equal(
             BpmnPluginRegistration.N100.ToolboxPlacementRegistrations
@@ -730,9 +717,7 @@ public sealed class BpmnDemoPipelineTests
                 .OrderBy(static id => id.Value, StringComparer.Ordinal),
             composition.AnchorConnectionCreationCatalog.Registrations
                 .Select(static registration => registration.CreationId));
-        // A3 moved model-quality validation composition to the integration package.
-        Assert.Null(composition.GetType().GetProperty("ModelValidationCatalog",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance));
+        Assert.NotEmpty(composition.Contributions.ModelValidation.Rules);
 
         var projectionExecution = configuration.ProjectionEngine.Project(snapshot);
         Assert.True(projectionExecution.IsSuccessful);
@@ -835,9 +820,9 @@ public sealed class BpmnDemoPipelineTests
     [Fact]
     public async Task FactoriesRemainIndependentAndNeutralDemoRemainsSelectable()
     {
-        var first = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
-        var second = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
-        var neutral = await BpmnModelerTestComposition.NeutralFactory.CreateAsync();
+        var first = await NativeBpmnTestPipeline.CreateDemoAsync();
+        var second = await NativeBpmnTestPipeline.CreateDemoAsync();
+        var neutral = NeutralDemoPipeline.CreateComposition();
 
         Assert.NotSame(first.Document, second.Document);
         Assert.Equal(first.Document.CaptureSnapshot(), second.Document.CaptureSnapshot());
@@ -856,7 +841,7 @@ public sealed class BpmnDemoPipelineTests
         cancellation.Cancel();
 
         await Assert.ThrowsAsync<OperationCanceledException>(async () =>
-            await BpmnModelerTestComposition.DemoFactory.CreateAsync(cancellation.Token));
+            await NativeBpmnTestPipeline.CreateDemoAsync(cancellation.Token));
     }
 
     private static void AssertFlow(

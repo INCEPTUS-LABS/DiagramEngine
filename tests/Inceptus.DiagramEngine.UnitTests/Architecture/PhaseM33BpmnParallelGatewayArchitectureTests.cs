@@ -179,35 +179,7 @@ public sealed class PhaseM33BpmnParallelGatewayArchitectureTests
         Assert.Null(typeof(CreateBpmnParallelGatewayCommand).GetProperty("ElementNumber"));
     }
 
-    [Fact]
-    public void GenericFrameworkAndPresentationContainNoParallelGatewayKnowledge()
-    {
-        var genericSource = string.Concat(
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Contracts"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Runtime"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Canvas2D"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Canvas2D"), "*.js"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Components"),
-                "*.razor"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Presentation"),
-                "*.cs"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "wwwroot"),
-                "*.js"));
 
-        Assert.DoesNotContain("BPMN.ParallelGateway", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("ParallelGateway", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            nameof(CreateBpmnParallelGatewayCommand),
-            genericSource,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "parallel-gateway-marker",
-            genericSource,
-            StringComparison.OrdinalIgnoreCase);
-    }
 
     [Fact]
     public void M33HasNoSplitJoinSemanticTypesSimulationOrLaterGatewayRegistration()

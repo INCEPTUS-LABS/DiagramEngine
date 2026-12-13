@@ -1,3 +1,4 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Contracts.Canvas2D;
 using Inceptus.DiagramEngine.Contracts.EditorState;
@@ -13,7 +14,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
     public async Task A1214WholeBodyContainmentRejectsCentreOnlyPlacementHeadersGapsAndNegativeCanonicalOrigin()
     {
         await using var fixture = await Fixture.CreateDragRegressionAsync();
-        fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:task"));
+        fixture.PlacementItem = new ToolboxItemId("bpmn:toolbox:task");
         var original = fixture.Document;
         var history = fixture.State.HistoryStatus;
         var region = Destination(fixture, Fixture.PoolB);
@@ -22,8 +23,8 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         await ShowPlacementAsync(fixture, outside);
         Assert.False(PlacementFeedback(fixture).PlacementPreview!.IsAllowed);
         Assert.False(region.Bounds.Contains(PlacementFeedback(fixture).Bounds!.Value));
-        var rejected = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session, fixture.Css(outside));
-        Assert.False(rejected.IsCommitted);
+        var rejected = await fixture.PlaceAsync(fixture.Css(outside));
+        Assert.False(rejected.Commit.HasValue);
         Assert.Same(original, fixture.Document);
         Assert.Equal(history, fixture.State.HistoryStatus);
 
@@ -51,7 +52,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
     public async Task A1214PoolCrossingUsesEachActualOriginAndKeepsUnnamedBodyAndMarkerInOneFeedbackFamily()
     {
         await using var fixture = await Fixture.CreateDragRegressionAsync();
-        fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:message-catch-event"));
+        fixture.PlacementItem = new ToolboxItemId("bpmn:toolbox:message-catch-event");
         var original = fixture.Document;
         var origins = new List<PointD>();
         foreach (var containerId in new SemanticElementId?[] { Fixture.PoolB, null, Fixture.PoolA, Fixture.PoolB })
@@ -90,7 +91,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
     public async Task A1214CollapsedRegionsRejectAndHiddenDecorationRetainsTheSamePlacementAuthority()
     {
         await using var fixture = await Fixture.CreateDragRegressionAsync();
-        fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:task"));
+        fixture.PlacementItem = new ToolboxItemId("bpmn:toolbox:task");
         Assert.True((await fixture.Session.UpdateModelProfileViewStateAsync(
             fixture.State.ModelProfileViewState.WithPreferredVisibility(OrganizationalModelProfile.Id, false))).Succeeded);
         var region = Destination(fixture, Fixture.PoolB);
@@ -105,10 +106,10 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         await ShowPlacementAsync(fixture, Center(region.Bounds));
         Assert.False(PlacementFeedback(fixture).PlacementPreview!.IsAllowed);
         var before = fixture.Document;
-        var result = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session, fixture.Css(Center(region.Bounds)));
-        Assert.False(result.IsCommitted);
+        var result = await fixture.PlaceAsync(fixture.Css(Center(region.Bounds)));
+        Assert.False(result.Commit.HasValue);
         Assert.Same(before, fixture.Document);
-        Assert.True(fixture.Placement.IsPlacementActive);
+        Assert.False(fixture.Public.Session.CaptureState().Interaction.IsAvailable);
         var unassigned = Destination(fixture, null);
         await ShowPlacementAsync(fixture, unassigned.MapLocalToScene(new PointD(340d, 60d)));
         Assert.True(PlacementFeedback(fixture).PlacementPreview!.IsAllowed);
@@ -116,7 +117,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
 
     private static async Task ShowPlacementAsync(Fixture fixture, PointD scenePoint)
     {
-        await fixture.Placement.UpdatePreviewAtCssPointAsync(fixture.Session, fixture.Css(scenePoint));
+        await fixture.PreviewAsync(fixture.Css(scenePoint));
         fixture.AssertReady();
     }
 

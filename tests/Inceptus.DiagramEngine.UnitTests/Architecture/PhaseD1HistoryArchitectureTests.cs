@@ -32,7 +32,7 @@ public sealed class PhaseD1HistoryArchitectureTests
         string[] forbiddenAssemblyPrefixes =
         [
             "Inceptus.DiagramEngine.Bpmn",
-            "Inceptus.DiagramEngine.Blazor",
+            "Inceptus.DiagramEngine.Demo",
             "Inceptus.DiagramEngine.Canvas2D",
             "Microsoft.AspNetCore.Components",
             "Microsoft.JSInterop",

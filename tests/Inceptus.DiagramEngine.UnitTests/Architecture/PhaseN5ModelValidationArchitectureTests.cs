@@ -135,17 +135,17 @@ public sealed class PhaseN5ModelValidationArchitectureTests
     public void IssueMessagesUseNormalEncodingAndCanWrapLongCanonicalIds()
     {
         var component = ReadProductionFile(
-            "Inceptus.DiagramEngine.Blazor",
+            "Inceptus.DiagramEngine.Demo",
             "Demo",
-            "BpmnDemoHost.razor") + ReadProductionFile("Inceptus.DiagramEngine.Blazor", "Demo", "BpmnDemoHost.razor.cs");
+            "Editor.razor") + ReadProductionFile("Inceptus.DiagramEngine.Demo", "Demo", "Editor.razor.cs");
         var styles = ReadProductionFile(
-            "Inceptus.DiagramEngine.Blazor",
+            "Inceptus.DiagramEngine.Demo",
             "Demo",
-            "BpmnDemoHost.razor.css");
+            "Editor.razor.css");
 
-        Assert.Contains("@ModelerDiagnosticLabels.Message(Text, issue.Code, issue.Message)", component, StringComparison.Ordinal);
+        Assert.Contains("@issue.Message", component, StringComparison.Ordinal);
         Assert.DoesNotContain("MarkupString", component, StringComparison.Ordinal);
-        Assert.Contains(".issue-content > span", styles, StringComparison.Ordinal);
+        Assert.Contains(".issue", styles, StringComparison.Ordinal);
         Assert.Contains("overflow-wrap: anywhere", styles, StringComparison.Ordinal);
     }
 

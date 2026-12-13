@@ -1,9 +1,10 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
+
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
+using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
 using Inceptus.DiagramEngine.Canvas2D.Rendering.Interop;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
@@ -32,10 +33,8 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
             Identity("child-gateway"),
             Identity("child-end"),
         };
-        await using var harness =
-            await PhaseN1ToolboxPlacementIntegrationTests.PlacementHarness.CreateAsync(
-                identities: new PhaseN1ToolboxPlacementIntegrationTests
-                    .SequenceIdentityProvider(identities));
+        await using var harness = await NativeSessionFixture.CreateAsync();
+        var creationIdentities = new PhaseN1ToolboxPlacementIntegrationTests.SequenceIdentityProvider(identities);
         var session = harness.Session;
         Assert.True((await session.NavigateToScopeAsync(
             BpmnDemoPipeline.ProcessOrderScopeId)).Succeeded);
@@ -50,18 +49,20 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
 
         foreach (var (semanticTypeId, identity, center) in placements)
         {
-            var item = harness.Item(semanticTypeId);
-            Assert.True(harness.Selection.Select(item.ItemId));
+            var item = harness.Composition.Contributions.Toolbox.Items
+                .Single(candidate => candidate.ElementTypeId == semanticTypeId);
             var scene = Assert.IsType<Canvas2DScene>(
                 session.CaptureState().CurrentScene);
-            var result = await harness.Controller.TryPlaceAtCssPointAsync(
-                session,
-                scene.ViewportTransform.TransformPoint(center));
-            await harness.WaitForIdleAsync();
-
-            Assert.True(result.Handled);
+            Assert.True(harness.Composition.ToolboxPlacementCatalog.TryGetRegistration(item.ItemId, out var registration));
+            Assert.True(new Canvas2DPlacementEvaluator().TryEvaluate(harness.State,
+                harness.Composition.Document.CaptureSnapshot(), null, creationIdentities, item.ItemId, registration!,
+                scene.ViewportTransform.TransformPoint(center), out var evaluation, out var diagnostics), Diagnostics(diagnostics));
+            var plan = Canvas2DPlacementPlanner.Plan(evaluation!, registration!, harness.Composition.SpatialEditPlanners);
+            Assert.True(plan.Succeeded, Diagnostics(plan.Diagnostics));
+            var result = await session.ExecuteAsync(plan.Plan!.Command);
+            await harness.IdleAsync();
             Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
-            Assert.Equal(identity.VisualStateId, result.CreatedVisualStateId);
+            Assert.Equal(identity.VisualStateId, plan.Plan.CreatedVisualStateId);
             Assert.Equal(
                 BpmnDemoPipeline.ProcessOrderScopeId,
                 harness.Composition.Document.SemanticModel
@@ -152,7 +153,7 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
             identities[3].SemanticElementId,
             gatewaySource,
             endTarget);
-        await harness.WaitForIdleAsync();
+        await harness.IdleAsync();
 
         var state = session.CaptureState();
         Assert.Equal(BpmnDemoPipeline.ProcessOrderScopeId, state.ActiveScopeId);
@@ -175,9 +176,9 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
     [Fact]
     public async Task NavigatePlaceUndoRedoKeepsAuthoritativeChildScopeAndPipelineAligned()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [
@@ -193,8 +194,7 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
             new Canvas2DSurfaceSize(1000d, 700d, 1.25d));
         Assert.True(initialization.Succeeded, Diagnostics(initialization.Diagnostics));
 
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = composition with { Document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer) };
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -290,9 +290,9 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
     [Fact]
     public async Task ChildScopeSequenceFlowCommitsAndProjectsInItsDerivedScope()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [
@@ -308,8 +308,7 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
             new Canvas2DSurfaceSize(1000d, 700d, 1.25d));
         Assert.True(initialization.Succeeded, Diagnostics(initialization.Diagnostics));
 
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = composition with { Document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer) };
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -392,21 +391,22 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
     public async Task ValidationUsesTheActiveScopeAndChildCompletenessIsIndependent()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
 
         var rootValidation = Assert.IsType<ValidationSnapshot>(
-            await harness.Host.ValidateAsync());
+            harness.Validate());
         Assert.Equal(
             harness.Composition.Document.SemanticModel.RootScopeId,
             rootValidation.ScopeId);
         Assert.NotEmpty(rootValidation.Issues);
 
-        var navigation = await harness.Host.NavigateToScopeAsync(
+        var navigation = await harness.Session.NavigateToScopeAsync(
             BpmnDemoPipeline.ProcessOrderScopeId);
         Assert.NotNull(navigation);
         Assert.True(navigation.Succeeded, Diagnostics(navigation.Diagnostics));
+        await harness.IdleAsync();
         var childValidation = Assert.IsType<ValidationSnapshot>(
-            await harness.Host.ValidateAsync());
+            harness.Validate());
 
         Assert.Equal(BpmnDemoPipeline.ProcessOrderScopeId, childValidation.ScopeId);
         Assert.Empty(childValidation.Issues);
@@ -418,10 +418,9 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
     [Fact]
     public async Task ChildMoveAndResizeLeaveRestoredRootGeometryRoutingAndSceneExact()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = Renderer("phase-n82-child-geometry-isolation");
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = composition with { Document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer) };
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -506,10 +505,9 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
     [Fact]
     public async Task ChildScopeEventBasedGatewayRejectsSubProcessTargetAtomically()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = Renderer("phase-n82-child-event-based-rule");
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = composition with { Document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer) };
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -606,7 +604,7 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
     private static Canvas2DRenderer Renderer(string canvasId)
     {
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [
@@ -633,7 +631,7 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
 
     private static async ValueTask AddAnchorAsync(
         EditingSession session,
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         VisualStateId visualStateId,
         ConnectorAnchorId anchorId,
         ConnectorAnchorSide side,
@@ -653,7 +651,7 @@ public sealed class PhaseN82BpmnScopeEditingIntegrationTests
 
     private static async ValueTask CreateFlowAsync(
         EditingSession session,
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         SemanticElementId flowId,
         SemanticElementId sourceId,
         SemanticElementId targetId,

@@ -1,0 +1,10 @@
+<!-- Historical 1.x dependency fixture; source baseline bb32ee4453b5533d09c897ebc248fd66cc549f09. -->
+<Project>
+  <ItemGroup>
+    <ProjectReference Include="../Inceptus.DiagramEngine.Bpmn/Inceptus.DiagramEngine.Bpmn.csproj" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Organizational/Inceptus.DiagramEngine.Organizational.csproj" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Runtime/Inceptus.DiagramEngine.Runtime.csproj" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Canvas2D/Inceptus.DiagramEngine.Canvas2D.csproj" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Contracts/Inceptus.DiagramEngine.Contracts.csproj" />
+  </ItemGroup>
+</Project>

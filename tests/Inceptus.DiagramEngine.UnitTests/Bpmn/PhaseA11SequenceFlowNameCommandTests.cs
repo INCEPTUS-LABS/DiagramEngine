@@ -1,4 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -22,7 +23,7 @@ public sealed class PhaseA11SequenceFlowNameCommandTests
     [InlineData("cancelled")]
     public async Task InvalidNameCommandsLeaveDocumentAndHistoryUntouched(string failure)
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var snapshot = composition.Document.CaptureSnapshot();
         var id = BpmnDemoPipeline.ThirdSequenceFlowId;
         if (failure == "wrong-type")

@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "Inceptus.DiagramEngine.Demo": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:4730;http://localhost:4731"
+    }
+  }
+}

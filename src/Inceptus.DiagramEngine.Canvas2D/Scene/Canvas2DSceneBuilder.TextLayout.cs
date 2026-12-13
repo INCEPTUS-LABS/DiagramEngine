@@ -312,8 +312,7 @@ public sealed partial class Canvas2DSceneBuilder
     {
         var persistentAppearanceMap = new PropertyMap(persistentAppearance);
         var interactionCapable =
-            measuredLabel.Label.NodeInteractionPolicy ==
-                NodeLabelInteractionPolicy.MoveAndResize &&
+            measuredLabel.Label.NodeInteractionPolicy != NodeLabelInteractionPolicy.Fixed &&
             measuredLabel.Label.Source.VisualStateId is not null;
         var lines = box.TextLayout.Lines;
         var verticalBasis = box.OwnerTransform.TransformVector(new VectorD(0d, 1d));
@@ -431,6 +430,9 @@ public sealed partial class Canvas2DSceneBuilder
             new KeyValuePair<string, PropertyValue>(
                 Canvas2DNodeLabelGestureMetadata.InteractionCapable,
                 Canvas2DNodeLabelGestureMetadata.InteractionCapableValue),
+            new KeyValuePair<string, PropertyValue>(
+                Canvas2DNodeLabelGestureMetadata.MoveOnly,
+                PropertyValue.FromBoolean(label.NodeInteractionPolicy == NodeLabelInteractionPolicy.Move)),
             new KeyValuePair<string, PropertyValue>(
                 Canvas2DNodeLabelGestureMetadata.TargetNodeSceneObjectId,
                 PropertyValue.FromText(nodeSceneObjectId.Value)),

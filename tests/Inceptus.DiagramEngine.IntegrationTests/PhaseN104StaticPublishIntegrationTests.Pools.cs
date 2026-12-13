@@ -1,6 +1,8 @@
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Contracts.Publishing;
 using System.Text.Json;
 using Inceptus.Bpmn.Integration;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -22,7 +24,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
     [Fact]
     public async Task PublishInitialViewKeepsOnlyTheAuthorsSelectedRegionOfALargeDiagram()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var renderer = CreateRenderer();
         var surface = new Canvas2DSurfaceSize(1200, 800, 1);
         Assert.True((await renderer.InitializeAsync("publish-large-view", surface)).Succeeded);
@@ -40,7 +42,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
         var region = before.EditorState.Viewport.VisibleDocumentRegion!.Value;
         var captured = await session.CapturePresentationAsync(before.ModelProfileViewState, before.ModelProfileElementViewState);
         Assert.True(captured.Succeeded, Diagnostics(captured.Diagnostics));
-        var generator = new PublishingPackageGenerator();
+        var generator = new BpmnPublicationCompiler(Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create());
         var fit = generator.Generate(document, captured.Capture!);
         var selected = generator.Generate(document, captured.Capture!, new BpmnPublishingOptions
         {
@@ -71,7 +73,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
     public async Task PublishPoolsUsesOnlyCapturedGraphicsAndPreservesExecutionAndDocument(
         int poolCount, bool shared, bool adopt, string visibility)
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync("publish-pools", new Canvas2DSurfaceSize(1200, 800, 1))).Succeeded);
         var attached = await EditingSession.AttachAsync(composition.Document, renderer, composition.Configuration);
@@ -132,7 +134,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
         var captured = await session.CapturePresentationAsync(profiles, elements);
         Assert.True(captured.Succeeded, Diagnostics(captured.Diagnostics));
         var capture = captured.Capture!;
-        var generator = new PublishingPackageGenerator();
+        var generator = new BpmnPublicationCompiler(Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create());
         var legacy = generator.Generate(snapshot, capture);
         var disabled = generator.Generate(snapshot, capture, new BpmnPublishingOptions());
         var enabled = generator.Generate(snapshot, capture, new BpmnPublishingOptions { IncludePools = true });

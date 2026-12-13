@@ -1,7 +1,6 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Layout;
 using Inceptus.DiagramEngine.Bpmn.Routing;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -115,7 +114,7 @@ public sealed class GatewayLabelResizeIntegrationTests(ITestOutputHelper output)
         var saved = test.Snapshot;
         var reopened = NativeDocumentSerializer.Import(NativeDocumentSerializer.Export(saved).AsMemory());
         Assert.True(reopened.Succeeded);
-        await using var opened = await Fixture.CreateAsync(BpmnModelerComposition.Create(reopened.Document!));
+        await using var opened = await Fixture.CreateAsync(NativeBpmnTestPipeline.Create(reopened.Document!));
         Assert.Equal(saved, opened.Snapshot);
         Assert.Equal(0, opened.State.HistoryStatus.EntryCount);
     }
@@ -176,7 +175,7 @@ public sealed class GatewayLabelResizeIntegrationTests(ITestOutputHelper output)
         Assert.Same(state.LayoutResult!.Computation, test.State.LayoutResult!.Computation);
         Assert.Same(state.RoutingResult!.Computation, test.State.RoutingResult!.Computation);
         AssertInvariantGeometry(snapshot, test.Snapshot, label.Origin.VisualStateId!);
-        var validation = await new ConnectorRoutingStatePreparer((BpmnModelerComposition.Create(document)).Configuration,
+        var validation = await new ConnectorRoutingStatePreparer((NativeBpmnTestPipeline.Create(document)).Configuration,
             test.Renderer).PrepareAsync(new ConnectorRoutingStatePreparationRequest(test.Snapshot, test.Snapshot,
                 [], [], null, false, ConnectorRoutingPreparationPurpose.ValidateSavedState), CancellationToken.None);
         Assert.True(validation.Succeeded, string.Join("; ", validation.Diagnostics.Select(item => item.Message)));
@@ -199,7 +198,7 @@ public sealed class GatewayLabelResizeIntegrationTests(ITestOutputHelper output)
         Assert.Contains("\"formatVersion\":2", System.Text.Encoding.UTF8.GetString(bytes.AsSpan()).Replace(" ", "", StringComparison.Ordinal));
         var opened = NativeDocumentSerializer.Import(bytes.AsMemory());
         Assert.True(opened.Succeeded);
-        await using var test = await Fixture.CreateAsync(BpmnModelerComposition.Create(opened.Document!));
+        await using var test = await Fixture.CreateAsync(NativeBpmnTestPipeline.Create(opened.Document!));
         Assert.Equal(saved, test.Snapshot);
         Assert.Equal(0, test.State.HistoryStatus.EntryCount);
         Assert.Equal(0, test.Events.Count);
@@ -304,7 +303,7 @@ public sealed class GatewayLabelResizeIntegrationTests(ITestOutputHelper output)
 
     private static async Task<(Fixture Test, LayoutProbe Layout, RoutingProbe Routing, Document Document)> CreateCountedAsync()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var source = composition.Configuration;
         var layout = new LayoutProbe();
         var routing = new RoutingProbe();
@@ -315,8 +314,7 @@ public sealed class GatewayLabelResizeIntegrationTests(ITestOutputHelper output)
             source.InitialEditorState, source.CommandHandlers, source.CommandValidators, source.HistoryPolicies,
             source.DocumentChangedSubscribers, source.ConnectorAnchorPolicyProvider, source.ModelProfileCatalog,
             source.InitialModelProfileViewState, source.RoutingInputPreparer);
-        var test = await Fixture.CreateAsync(new DocumentCanvasComposition(composition.Document, configuration,
-            composition.PropertiesSchemaCatalog, spatialEditPlanners: composition.SpatialEditPlanners));
+        var test = await Fixture.CreateAsync(composition with { Configuration = configuration });
         return (test, layout, routing, composition.Document);
     }
 

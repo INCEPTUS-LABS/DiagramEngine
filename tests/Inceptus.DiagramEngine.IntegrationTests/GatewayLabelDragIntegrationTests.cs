@@ -1,6 +1,7 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Diagnostics;
 using System.Text.Json;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -152,7 +153,7 @@ public sealed class GatewayLabelDragIntegrationTests(ITestOutputHelper output)
             foreach (var caption in old.Geometry.Captions.Where(item => item.OwnerVisualStateId != owner))
                 Assert.Contains(caption, next.Geometry.Captions);
         }
-        var configuration = (await BpmnModelerTestComposition.CreateDemoAsync()).Configuration;
+        var configuration = (await NativeBpmnTestPipeline.CreateDemoAsync()).Configuration;
         var validation = await new ConnectorRoutingStatePreparer(configuration, test.Renderer).PrepareAsync(
             new ConnectorRoutingStatePreparationRequest(test.Snapshot, test.Snapshot, [], [], null, false,
                 ConnectorRoutingPreparationPurpose.ValidateSavedState), CancellationToken.None);

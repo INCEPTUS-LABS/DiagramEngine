@@ -1,6 +1,11 @@
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Contracts.Hosting;
+using Inceptus.DiagramEngine.Contracts.History;
+using Inceptus.DiagramEngine.Contracts.Properties;
+using Inceptus.DiagramEngine.Canvas2D.Rendering;
+using Inceptus.DiagramEngine.Contracts.Canvas2D;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Layout;
 using Inceptus.DiagramEngine.Bpmn.Routing;
@@ -18,7 +23,6 @@ using Inceptus.DiagramEngine.Contracts.Routing;
 using Inceptus.DiagramEngine.Runtime.Commands;
 using Inceptus.DiagramEngine.Runtime.Layout;
 using Inceptus.DiagramEngine.Runtime.Routing;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -27,7 +31,7 @@ public sealed class ConnectorPropertiesAtomicIntegrationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RealPropertiesApplyAndHistoryAreAtomicAndNameAddsNoPipelineWork(bool manual)
+    public async Task NativePropertyPlanAndHistoryAreAtomicAndNameAddsNoPipelineWork(bool manual)
     {
         var counts = new List<(int Layout, int Routes, int Assessments, int Repairs)>();
         var routeStates = new List<ConnectorRoutingRecord[]>();
@@ -54,15 +58,13 @@ public sealed class ConnectorPropertiesAtomicIntegrationTests
                 await DrainAsync(test);
             }
             var properties = await OpenAsync(test);
-            var draft = new DocumentCanvasPropertiesDraft(properties) { RoutingTypeValue = manual ? "automatic" : "manual" };
-            if (rename) draft.DataFields.Single(field => field.FieldId.Value == "name").EditorValue = "Approved path";
-            test.Host.UpdatePropertiesFormState(true, properties.VisualStateId, draft.IsDirty);
+            var draft = Patch(manual ? ConnectorRoutingType.Automatic : ConnectorRoutingType.Manual, rename);
             var before = test.Composition.Document.CaptureSnapshot();
             var history = test.State.HistoryStatus;
             var layout = test.State.LayoutResult!.Computation;
             probe.Reset();
 
-            Assert.Equal(DocumentCanvasPropertiesApplyStatus.Committed, (await test.Host.ApplyPropertiesAsync(draft)).Status);
+            Assert.True((await test.ApplyAsync(properties, draft)).IsCommitted);
             await DrainAsync(test);
             var committed = test.Composition.Document.CaptureSnapshot();
             Assert.Equal(before.Revision.Increment(), committed.Revision);
@@ -80,9 +82,8 @@ public sealed class ConnectorPropertiesAtomicIntegrationTests
             {
                 Assert.Equal(new[] { UpdateBpmnSequenceFlowNameCommand.KnownTypeId, SetConnectorRoutingTypeCommand.KnownTypeId }, probe.Validated);
                 Assert.Equal("Approved path", probe.NameSeenByRoutingValidator);
-                Assert.Equal("Approved path", Name(committed, properties.SemanticId));
+                Assert.Equal("Approved path", Name(committed, properties.Target.OwnerId));
             }
-            test.Host.UpdatePropertiesFormState(false, null, false);
             Assert.True((await test.Session.UndoAsync()).IsCommitted);
             await DrainAsync(test);
             var undone = test.Composition.Document.CaptureSnapshot();
@@ -106,40 +107,37 @@ public sealed class ConnectorPropertiesAtomicIntegrationTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ChildValidationFailureRetainsBothValuesFormAndUsableSession(bool rejectName)
+    public async Task ChildValidationFailureRetainsBothValuesAndUsableSession(bool rejectName)
     {
         var probe = new Probe();
         await using var test = await CreateAsync(probe);
         var properties = await OpenAsync(test);
-        var draft = new DocumentCanvasPropertiesDraft(properties) { RoutingTypeValue = "manual" };
-        draft.DataFields.Single(field => field.FieldId.Value == "name").EditorValue = "Approved path";
-        test.Host.UpdatePropertiesFormState(true, properties.VisualStateId, draft.IsDirty);
+        var draft = Patch(ConnectorRoutingType.Manual, rename: true);
         var before = test.Composition.Document.CaptureSnapshot();
         var history = test.State.HistoryStatus;
         probe.Reset();
         probe.Reject = rejectName ? UpdateBpmnSequenceFlowNameCommand.KnownTypeId : SetConnectorRoutingTypeCommand.KnownTypeId;
 
-        var rejected = await test.Host.ApplyPropertiesAsync(draft);
+        var rejected = await test.ApplyAsync(properties, draft);
         await DrainAsync(test);
-        Assert.Equal(DocumentCanvasPropertiesApplyStatus.Failed, rejected.Status);
+        Assert.False(rejected.IsCommitted);
         Assert.Contains(rejected.Diagnostics, diagnostic => diagnostic.Code == "TEST_PROPERTY_REJECTED");
         Assert.Same(before, test.Composition.Document.CaptureSnapshot());
         Assert.Equal(history, test.State.HistoryStatus);
         Assert.Empty(probe.Events);
         Assert.Equal((0, 0, 0, 0), (probe.LayoutCalls, probe.Routes, probe.Assessments, probe.Repairs));
-        Assert.True(test.Host.CaptureState().PropertiesFormOpen);
         if (!rejectName) Assert.Equal("Approved path", probe.NameSeenByRoutingValidator);
 
         probe.Reject = null;
-        Assert.Equal(DocumentCanvasPropertiesApplyStatus.Committed, (await test.Host.ApplyPropertiesAsync(draft)).Status);
+        Assert.True((await test.ApplyAsync(properties, draft)).IsCommitted);
         await DrainAsync(test);
         Assert.Single(probe.Events);
         Assert.Equal(history.EntryCount + 1, test.State.HistoryStatus.EntryCount);
     }
 
-    private static async Task<HostHarness> CreateAsync(Probe probe)
+    private static async Task<NativePropertyFixture> CreateAsync(Probe probe)
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var source = composition.Configuration;
         var configuration = new EditingSessionConfiguration(source.ProjectionEngine,
             new LayoutEngine([new LayoutAlgorithmRegistration(source.LayoutAlgorithmId, probe)]), source.LayoutAlgorithmId,
@@ -151,18 +149,55 @@ public sealed class ConnectorPropertiesAtomicIntegrationTests
                 new(SetConnectorRoutingTypeCommand.KnownTypeId, new CommandValidatorId("test:connector-routing"), probe)],
             source.HistoryPolicies, [.. source.DocumentChangedSubscribers, probe], source.ConnectorAnchorPolicyProvider,
             source.ModelProfileCatalog, source.InitialModelProfileViewState, source.RoutingInputPreparer);
-        return await HostHarness.CreateAsync(new DocumentCanvasComposition(composition.Document, configuration,
-            composition.PropertiesSchemaCatalog, spatialEditPlanners: composition.SpatialEditPlanners));
+        var renderer = new Canvas2DRenderer(new NativeRecordingRenderExecution(), new Canvas2DRendererConfiguration(
+            fontResources: [new("org.dejavu.DejaVuSans", "2.37", "DejaVu Sans", "fonts/DejaVuSans-2.37.ttf")],
+            defaultFontFamily: "DejaVu Sans"));
+        Assert.True((await renderer.InitializeAsync("native-property-atomicity", new(900, 600, 1.25))).Succeeded);
+        var document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, configuration, renderer);
+        var attached = await EditingSession.AttachAsync(document, renderer, configuration);
+        Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
+        return new(composition with { Document = document, Configuration = configuration }, attached.Session!, renderer);
     }
 
-    private static async Task<DocumentCanvasPropertySnapshot> OpenAsync(HostHarness test)
+    private static async Task<NativePropertyInput> OpenAsync(NativePropertyFixture test)
     {
         Assert.True((await test.Session.UpdateEditorStateAsync(new EditorStateSnapshot(
             selection: [BpmnDemoPipeline.SixthSequenceFlowVisualId]))).Succeeded);
-        return Assert.IsType<DocumentCanvasPropertySnapshot>(await test.Host.OpenPropertiesAsync(BpmnDemoPipeline.SixthSequenceFlowVisualId));
+        var document = test.Composition.Document.CaptureSnapshot();
+        var visual = document.VisualModel.VisualStates.Single(v => v.Id == BpmnDemoPipeline.SixthSequenceFlowVisualId);
+        var target = new TargetRef.Visual(visual.Id, visual.SemanticElementId, SemanticOwnerKind.Relationship);
+        var context = new NativeActionContext(document, [target], null, test.State.PresentationContext, [target],
+            NativeAccessMode.Editable, null, null);
+        var policy = Assert.Single(test.Composition.Contributions.NativeProperties).Policy;
+        var definition = Assert.IsType<NativePropertyDefinition>(policy.Inspect(context, new PropertyTarget.Native(target)));
+        Assert.Contains(definition.SupportedPatchGroups, g => g.Id == "connector-name-routing");
+        return new(context, target, policy);
     }
 
-    private static async Task DrainAsync(HostHarness test)
+    private static PropertyPatch Patch(ConnectorRoutingType routing, bool rename)
+    {
+        var fields = ImmutableDictionary<string, PropertyValue>.Empty.Add("visual:routing", PropertyValue.FromText(routing.ToString()));
+        if (rename) fields = fields.Add("name", PropertyValue.FromText("Approved path"));
+        return new(fields);
+    }
+
+    private sealed record NativePropertyInput(NativeActionContext Context, TargetRef.Visual Target, INativePropertyPolicy Policy);
+    private sealed class NativePropertyFixture(NativePipelineFixture composition, EditingSession session, Canvas2DRenderer renderer) : IAsyncDisposable
+    {
+        internal NativePipelineFixture Composition => composition;
+        internal EditingSession Session => session;
+        internal EditingSessionState State => session.CaptureState();
+        internal ValueTask<HistoryOperationResult> ApplyAsync(NativePropertyInput properties, PropertyPatch patch)
+        {
+            var ready = Assert.IsType<NativeActionPlanResult.Ready>(properties.Policy.Plan(properties.Context,
+                new PropertyTarget.Native(properties.Target), patch));
+            var command = Assert.IsType<NativeActionPlan.Command>(ready.Plan).Value;
+            return session.ExecuteAsync(command);
+        }
+        public async ValueTask DisposeAsync() { await session.DisposeAsync(); await renderer.DisposeAsync(); }
+    }
+
+    private static async Task DrainAsync(NativePropertyFixture test)
     {
         await CommandProcessor.WaitForEventDispatchIdleAsync(test.Composition.Document).WaitAsync(TimeSpan.FromSeconds(10));
         await test.Session.WaitForIdleAsync();

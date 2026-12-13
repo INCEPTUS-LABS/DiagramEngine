@@ -7,22 +7,170 @@ import { runInThisContext } from "node:vm";
 const publishRuntimeUrl = new URL(
     "../../src/Inceptus.DiagramEngine.Canvas2D/Publishing/Assets/inceptus.publish.js",
     import.meta.url);
-runInThisContext(readFileSync(publishRuntimeUrl, "utf8"), {
+runInThisContext(readFileSync(publishRuntimeUrl, "utf8").replace("globalThis.InceptusPublishedProcess =", `globalThis.PublishedTestInternals = { PublishedSurface, PublishedTokenRuntime, PublishedViewport, connectorDurationMs, drawPublishedProcess, interpolateRoute, routeLength, mountedCanvases };
+globalThis.InceptusPublishedProcess =`), {
     filename: fileURLToPath(publishRuntimeUrl)
 });
 
 const {
-    PublishedProcessViewer,
+    PublishedSurface,
     PublishedTokenRuntime,
     PublishedViewport,
     connectorDurationMs,
     drawPublishedProcess,
     interpolateRoute,
-    routeLength,
-    startPublishedViewer
-} = globalThis.InceptusPublishedViewer;
+    routeLength, mountedCanvases
+} = globalThis.PublishedTestInternals;
+delete globalThis.PublishedTestInternals;
+runInThisContext(readFileSync(new URL("../../src/Inceptus.DiagramEngine.Demo/Publishing/published-shell.js", import.meta.url), "utf8"));
+function startTestShell() {
+    const shell = DiagramDemoPublishedShell.mount();
+    if (!shell) return null;
+    const internal = mountedCanvases.get(document.getElementById("process-canvas"));
+    return new Proxy(internal, { get(target, name) { return name === "dispose" ? shell.dispose : target[name]; } });
+}
+
+test("Stage 6 runtime exposes only explicit mount and never inspects application DOM", () => {
+    assert.deepEqual(Object.keys(InceptusPublishedProcess), ["mount"]);
+    const source = readFileSync(publishRuntimeUrl, "utf8");
+    for (const forbidden of ["document.", "DOMContentLoaded", "startButton", "zoomInButton", "startGuidance", "viewer-status"])
+        assert.ok(!source.includes(forbidden), forbidden);
+    withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
+        const mounted = InceptusPublishedProcess.mount({ canvas, process: activityProcess() });
+        assert.equal(mounted.status, "Succeeded");
+        assert.ok(Object.isFrozen(mounted));
+        assert.deepEqual(Object.keys(mounted.value).sort(), ["captureState", "subscribe", "activateStart", "activateOnlyStart",
+            "panBy", "mapClientPoint", "zoomTo", "fit", "reset", "dispose"].sort());
+        assert.equal(InceptusPublishedProcess.mount({ canvas, process: activityProcess() }).status, "Rejected");
+        assert.equal(mounted.value.dispose().status, "Succeeded");
+        assert.equal(mounted.value.dispose().status, "NoChange");
+        assert.equal(canvas.listeners.size, 0);
+        const remounted = InceptusPublishedProcess.mount({ canvas, process: activityProcess() });
+        assert.equal(remounted.status, "Succeeded");
+        remounted.value.dispose();
+    });
+});
+
+test("Stage 6 immutable mounted input, qualified anchors and invalid viewport requests", () => {
+    withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
+        const process = activityProcess();
+        const surface = InceptusPublishedProcess.mount({ canvas, process }).value;
+        process.tokenGraph.nodes[0].id = "changed";
+        const state = surface.captureState();
+        assert.ok(Object.isFrozen(state.viewport));
+        assert.ok(state.availableStartIds.includes("start"));
+        assert.equal(surface.activateStart("changed").status, "Rejected");
+        const anchor = surface.mapClientPoint({ x: 100, y: 120 }).value;
+        assert.equal(surface.zoomTo({ scale: 2, anchor: { ...anchor } }).status, "Stale");
+        assert.equal(surface.zoomTo({ scale: 2, anchor }).status, "Succeeded");
+        assert.equal(surface.zoomTo({ scale: 3, anchor }).status, "Stale");
+        const fresh = surface.mapClientPoint({ x: 100, y: 120 }).value;
+        canvas.bounds.left++;
+        assert.equal(surface.zoomTo({ scale: 3, anchor: fresh }).status, "Stale");
+        for (const value of [NaN, Infinity, -Infinity]) {
+            assert.equal(surface.panBy({ x: value, y: 1 }).status, "Rejected");
+            assert.equal(surface.zoomTo({ scale: value }).status, "Rejected");
+        }
+        canvas.bounds.width = 0;
+        assert.equal(surface.fit().status, "Unavailable");
+        surface.dispose();
+        assert.equal(surface.activateOnlyStart().status, "Disposed");
+        assert.equal(surface.subscribe(() => {}).status, "Disposed");
+        assert.equal(surface.captureState().activeTokenCount, 0);
+    });
+});
+
+test("Stage 6 observation preserves initial state, coalesces explicitly and isolates observers", async () => {
+    let surface;
+    withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
+        surface = InceptusPublishedProcess.mount({ canvas, process: activityProcess() }).value;
+    });
+    const delivered = [];
+    const initial = surface.captureState().stateVersion;
+    const subscription = surface.subscribe(state => delivered.push(state)).value;
+    surface.subscribe(() => { throw Error("host observer failure"); });
+    surface.activateOnlyStart(); surface.activateOnlyStart(); surface.activateOnlyStart();
+    assert.equal(delivered.length, 0);
+    await Promise.resolve(); await Promise.resolve();
+    assert.deepEqual(delivered.map(s => s.stateVersion), [initial, initial + 3]);
+    assert.equal(delivered[1].skippedFrom, initial + 1);
+    assert.equal(delivered[1].skippedThrough, initial + 2);
+    assert.ok(Object.isFrozen(delivered[1]));
+    subscription.dispose();
+    surface.activateOnlyStart();
+    await Promise.resolve();
+    assert.equal(delivered.length, 2);
+    // Restore only the browser cleanup dependency while disposing this synthetic surface.
+    withViewerStartupEnvironment(activityProcess(), () => surface.dispose());
+});
+
+test("Stage 6 observer admission, reentrancy, terminal cutoff and pending cancellation", async () => {
+    let surface;
+    withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
+        surface = InceptusPublishedProcess.mount({ canvas, process: activityProcess() }).value;
+    });
+    const subscriptions = Array.from({ length: 16 }, () => surface.subscribe(() => {}).value);
+    assert.equal(surface.subscribe(() => {}).status, "Rejected");
+    for (const subscription of subscriptions) subscription.dispose();
+    let depth = 0, maximumDepth = 0;
+    const delivered = [];
+    surface.subscribe(state => {
+        maximumDepth = Math.max(maximumDepth, ++depth);
+        delivered.push(state);
+        if (delivered.length === 1) surface.activateOnlyStart();
+        depth--;
+    });
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(maximumDepth, 1);
+    assert.equal(delivered.length, 2);
+    withViewerStartupEnvironment(activityProcess(), () => surface.dispose());
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(delivered.length, 3);
+    assert.equal(delivered[2].terminalCutoff, surface.captureState().stateVersion);
+    assert.equal(delivered[2].activeTokenCount, 0);
+});
+
+test("Stage 6 failed mount releases its partial listeners and allows a later mount", () => {
+    withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
+        const measure = canvas.getBoundingClientRect;
+        canvas.getBoundingClientRect = () => { throw Error("measurement failed"); };
+        assert.equal(InceptusPublishedProcess.mount({ canvas, process: activityProcess() }).status, "Failed");
+        assert.equal(canvas.listeners.size, 0);
+        canvas.getBoundingClientRect = measure;
+        const mounted = InceptusPublishedProcess.mount({ canvas, process: activityProcess() });
+        assert.equal(mounted.status, "Succeeded");
+        mounted.value.dispose();
+    });
+});
 
 const point = (x, y) => ({ x, y });
+
+test("Stage 6 retained disposed handles release browser resources and observer callbacks", async () => {
+    let internal, surface, observer, subscription;
+    const delivered = [];
+    withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
+        surface = InceptusPublishedProcess.mount({ canvas, process: activityProcess() }).value;
+        internal = mountedCanvases.get(canvas);
+        subscription = surface.subscribe(state => delivered.push(state)).value;
+        observer = [...internal.observers][0];
+        surface.activateOnlyStart();
+        surface.dispose();
+        assert.equal(mountedCanvases.has(canvas), false);
+        assert.equal(canvas.listeners.size, 0);
+        for (const field of ["canvas", "context", "process", "runtime", "viewport", "resizeObserver", "frame"])
+            assert.equal(internal[field], null, field);
+        assert.deepEqual(internal.listeners, []);
+        assert.ok(Object.isFrozen(surface.captureState()));
+    });
+    await Promise.resolve();
+    assert.equal(delivered.length, 1);
+    assert.deepEqual(delivered[0].reasonCodes, ["Disposed"]);
+    assert.equal(observer.callback, null);
+    assert.equal(internal.observers.size, 0);
+    assert.equal(subscription.dispose().status, "NoChange");
+    assert.equal(surface.panBy({ x: 1, y: 1 }).status, "Disposed");
+    assert.equal(surface.captureState().activeTokenCount, 0);
+});
 
 test("Published format 1 renders resolved custom paints without changing execution", () => {
     const original = activityProcess();
@@ -692,7 +840,7 @@ test("Zero-Start published input fails without displaying diagnostics", () => {
     const process = activityProcess();
     process.tokenGraph.nodes.find(node => node.id === "start").role = "passThrough";
     withViewerStartupEnvironment(process, ({ status, canvas }) => {
-        assert.equal(startPublishedViewer(), null);
+        assert.equal(startTestShell(), null);
         assert.equal(status.hidden, true);
         assert.equal(status.textContent, "");
         assert.equal(canvas.listeners.size, 0);
@@ -701,8 +849,8 @@ test("Zero-Start published input fails without displaying diagnostics", () => {
 
 test("Multi-Start viewer disables the targetless button and gives direct activation guidance", () => {
     withViewerStartupEnvironment(multipleStartProcess(), ({ startButton, startGuidance, status }) => {
-        const viewer = startPublishedViewer();
-        assert.ok(viewer instanceof PublishedProcessViewer);
+        const viewer = startTestShell();
+        assert.ok(viewer instanceof PublishedSurface);
         assert.equal(status.hidden, true);
         assert.equal(startButton.disabled, true);
         assert.equal(startGuidance.hidden, false);
@@ -715,7 +863,7 @@ test("Multi-Start viewer disables the targetless button and gives direct activat
 
 test("Singleton viewer keeps global Start and direct activation independently usable", () => {
     withViewerStartupEnvironment(activityProcess(), ({ startButton, startGuidance }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         assert.equal(startButton.disabled, false);
         assert.equal(startGuidance.hidden, true);
         startButton.click();
@@ -729,7 +877,7 @@ test("Clicking Start B then A B A creates one token per gesture at the chosen St
     const process = multipleStartProcess();
     const before = structuredClone(process);
     withViewerStartupEnvironment(process, () => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         clickPublishedNode(viewer, "entry:b");
         assert.deepEqual(viewer.runtime.captureState().tokens.map(token => token.connectorId), ["b-activity"]);
         for (const id of ["entry:a", "entry:b", "entry:a"]) clickPublishedNode(viewer, id);
@@ -743,7 +891,7 @@ test("Clicking Start B then A B A creates one token per gesture at the chosen St
 
 test("Start identity hit testing survives pointer Pan wheel Pan and plus minus Zoom", () => {
     withViewerStartupEnvironment(multipleStartProcess(), ({ canvas, zoomInButton, zoomOutButton }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         const frozen = structuredClone(viewer.process);
         canvas.dispatch("pointerdown", { pointerId: 2, button: 0, clientX: 760, clientY: 500 });
         canvas.dispatch("pointermove", { pointerId: 2, clientX: 811, clientY: 478 });
@@ -762,7 +910,7 @@ test("Start identity hit testing survives pointer Pan wheel Pan and plus minus Z
 
 test("Dragging from a Start pans without activation even after returning to its press position", () => {
     withViewerStartupEnvironment(multipleStartProcess(), ({ canvas }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         const event = nodePointer(viewer, "entry:b");
         const before = viewer.viewport.capture();
         canvas.dispatch("pointerdown", event);
@@ -779,7 +927,7 @@ test("Dragging from a Start pans without activation even after returning to its 
 
 test("Cancelled or interrupted Start gestures never activate on a later pointer release", () => {
     withViewerStartupEnvironment(multipleStartProcess(), ({ canvas, zoomInButton }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         for (const interrupt of ["pointercancel", "lostpointercapture", "wheel", "zoom"]) {
             const event = nodePointer(viewer, "entry:a");
             canvas.dispatch("pointerdown", event);
@@ -791,15 +939,20 @@ test("Cancelled or interrupted Start gestures never activate on a later pointer 
         assert.equal(viewer.runtime.captureState().startedTokenCount, 0);
         clickPublishedNode(viewer, "entry:b");
         assert.equal(viewer.runtime.captureState().startedTokenCount, 1);
+        const retiredRuntime = viewer.runtime;
+        const retiredPointer = nodePointer(viewer, "entry:a");
         viewer.dispose();
-        clickPublishedNode(viewer, "entry:a");
-        assert.equal(viewer.runtime.captureState().startedTokenCount, 1);
+        canvas.dispatch("pointerdown", retiredPointer);
+        canvas.dispatch("pointerup", retiredPointer);
+        assert.equal(retiredRuntime.captureState().startedTokenCount, 0);
+        assert.equal(viewer.captureState().activeTokenCount, 0);
+        assert.equal(viewer.runtime, null);
     });
 });
 
 test("Only a primary click on the same unambiguous Start shape activates it", () => {
     withViewerStartupEnvironment(multipleStartProcess(), ({ canvas }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         clickPublishedNode(viewer, "activity:a");
         const secondary = nodePointer(viewer, "entry:a", { button: 2 });
         canvas.dispatch("pointerdown", secondary);
@@ -818,7 +971,7 @@ test("Only a primary click on the same unambiguous Start shape activates it", ()
     overlap.presentation.nodes.find(node => node.id === "entry:b").bounds =
         { ...overlap.presentation.nodes.find(node => node.id === "entry:a").bounds };
     withViewerStartupEnvironment(overlap, () => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         clickPublishedNode(viewer, "entry:a");
         assert.equal(viewer.runtime.captureState().startedTokenCount, 0);
         viewer.dispose();
@@ -1125,7 +1278,7 @@ test("Initial framing is bounded and invalid regions fail instead of silently fi
         const process = activityProcess();
         process.initialView = { visibleRegion: region };
         withViewerStartupEnvironment(process, ({ status }) => {
-            assert.equal(startPublishedViewer(), null);
+            assert.equal(startTestShell(), null);
             assert.equal(status.hidden, true);
         });
     }
@@ -1134,7 +1287,7 @@ test("Initial framing is bounded and invalid regions fail instead of silently fi
 test("Older packages retain fitting and resize before interaction recalculates content fit", () => {
     const process = activityProcess();
     withViewerStartupEnvironment(process, ({ canvas }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         assert.deepEqual(viewer.viewport.capture(), new PublishedViewport(process.presentation.contentBounds, 800, 600).capture());
         canvas.bounds.width = 390;
         viewer.resize();
@@ -1148,7 +1301,7 @@ test("Viewer resize after pointer wheel or button interaction preserves logical 
         const process = activityProcess();
         if (custom) process.initialView = { visibleRegion: { x: 10, y: 20, width: 400, height: 300 } };
         withViewerStartupEnvironment(process, ({ canvas, zoomInButton }) => {
-            const viewer = startPublishedViewer();
+            const viewer = startTestShell();
             if (interaction === "zoom") zoomInButton.click();
             if (interaction === "wheel") canvas.dispatch("wheel", wheelInput(30, -20));
             if (interaction === "pointer") {
@@ -1177,7 +1330,7 @@ test("Current framing leaves Start activation and subsequent token movement unch
     const expected = new PublishedTokenRuntime(activityProcess());
     expected.start(0);
     withViewerStartupEnvironment(process, () => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         viewer.runtime.start(0);
         for (const time of [0, 1000, 2000, 3000, 5000]) {
             expected.tick(time);
@@ -1274,7 +1427,7 @@ test("Dragging over a node pans the viewport and cannot edit element geometry", 
         globalThis.cancelAnimationFrame = () => {};
         const process = activityProcess();
         const before = structuredClone(process.presentation.nodes);
-        const viewer = new PublishedProcessViewer(new FakeCanvas(), process);
+        const viewer = new PublishedSurface(new FakeCanvas(), process);
         const viewportBefore = viewer.viewport.capture();
 
         viewer.pointerDown({ pointerId: 4, clientX: 120, clientY: 80 });
@@ -1297,7 +1450,7 @@ test("Compact plus and minus controls are the viewer Zoom authority", () => {
     withViewerStartupEnvironment(
         activityProcess(),
         ({ zoomInButton, zoomOutButton }) => {
-            const viewer = startPublishedViewer();
+            const viewer = startTestShell();
             const initialScale = viewer.viewport.scale;
 
             zoomInButton.click();
@@ -1313,7 +1466,7 @@ test("Compact plus and minus controls are the viewer Zoom authority", () => {
 
 test("Vertical wheel input pans vertically, preserves scale, and prevents page scroll", () => {
     withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         const before = viewer.viewport.capture();
         const event = wheelInput(0, 25);
 
@@ -1329,7 +1482,7 @@ test("Vertical wheel input pans vertically, preserves scale, and prevents page s
 
 test("Horizontal wheel input pans horizontally and preserves scale", () => {
     withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         const before = viewer.viewport.capture();
         const event = wheelInput(-18, 0);
 
@@ -1345,7 +1498,7 @@ test("Horizontal wheel input pans horizontally and preserves scale", () => {
 
 test("Combined touchpad-like line deltas pan both axes without Zoom", () => {
     withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         const before = viewer.viewport.capture();
         const event = wheelInput(2, -3, 1);
 
@@ -1361,7 +1514,7 @@ test("Combined touchpad-like line deltas pan both axes without Zoom", () => {
 
 test("Repeated wheel Pan accumulates deterministically without mutating geometry", () => {
     withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         const beforeViewport = viewer.viewport.capture();
         const beforePresentation = structuredClone(viewer.process.presentation);
         const events = [
@@ -1383,7 +1536,7 @@ test("Repeated wheel Pan accumulates deterministically without mutating geometry
 
 test("Modified wheel input cannot silently re-enable model Zoom", () => {
     withViewerStartupEnvironment(activityProcess(), ({ canvas }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         const before = viewer.viewport.capture();
         const event = wheelInput(0, -40, 0, { ctrlKey: true });
 
@@ -1398,9 +1551,9 @@ test("Modified wheel input cannot silently re-enable model Zoom", () => {
 
 test("Standalone startup uses the static published-process bootstrap", () => {
     withViewerStartupEnvironment(activityProcess(), ({ status }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
 
-        assert.ok(viewer instanceof PublishedProcessViewer);
+        assert.ok(viewer instanceof PublishedSurface);
         assert.equal(status.hidden, true);
         assert.equal(status.textContent, "");
         viewer.dispose();
@@ -1411,7 +1564,7 @@ test("Legacy publication warnings are ignored and supported paths can start", ()
     const process = communicationProcess({ catchEvent: true });
     process.execution.warnings = ["Unsupported sender <script>throw 1</script>"];
     withViewerStartupEnvironment(process, ({ status, startButton }) => {
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         assert.ok(viewer);
         assert.equal(status.hidden, true);
         assert.equal(status.textContent, "");
@@ -1424,7 +1577,7 @@ test("Legacy publication warnings are ignored and supported paths can start", ()
 test("New standalone shells need no diagnostic status element", () => {
     withViewerStartupEnvironment(activityProcess(), ({ elements, startButton }) => {
         elements.delete("viewer-status");
-        const viewer = startPublishedViewer();
+        const viewer = startTestShell();
         assert.ok(viewer);
         startButton.click();
         assert.equal(viewer.runtime.captureState().startedTokenCount, 1);
@@ -1434,7 +1587,7 @@ test("New standalone shells need no diagnostic status element", () => {
 
 test("An older queued animation frame cannot rewind a newly activated Start", () => {
     withViewerStartupEnvironment(communicationProcess(), ({ canvas }) => {
-        const viewer = new PublishedProcessViewer(canvas, communicationProcess(), {}, { now: () => 101 });
+        const viewer = new PublishedSurface(canvas, communicationProcess(), { now: () => 101 });
         viewer.context = new Proxy({}, { get: (target, name) => target[name] ?? (() => {}) });
         viewer.runtime.activateStart("enable-start");
         viewer.runtime.activateStart("send-start");
@@ -1511,9 +1664,9 @@ test("Description data is inert and does not create viewer UI", () => {
     globalThis.__n107DescriptionExecuted = false;
     try {
         withViewerStartupEnvironment(process, ({ startButton, status }) => {
-            const viewer = startPublishedViewer();
+            const viewer = startTestShell();
 
-            assert.ok(viewer instanceof PublishedProcessViewer);
+            assert.ok(viewer instanceof PublishedSurface);
             assert.equal(status.hidden, true);
             assert.equal(
                 viewer.process.presentation.nodes.find(node => node.id === "activity").description,
@@ -1531,7 +1684,7 @@ test("Description data is inert and does not create viewer UI", () => {
 
 test("Missing bootstrap fails quietly without publication messages", () => {
     withViewerStartupEnvironment(undefined, ({ status }) => {
-        assert.equal(startPublishedViewer(), null);
+        assert.equal(startTestShell(), null);
         assert.equal(status.hidden, true);
         assert.equal(status.textContent, "");
     });
@@ -1539,7 +1692,7 @@ test("Missing bootstrap fails quietly without publication messages", () => {
 
 test("Invalid bootstrap fails quietly without publication messages", () => {
     withViewerStartupEnvironment({ format: "unsupported" }, ({ status }) => {
-        assert.equal(startPublishedViewer(), null);
+        assert.equal(startTestShell(), null);
         assert.equal(status.hidden, true);
         assert.equal(status.textContent, "");
     });

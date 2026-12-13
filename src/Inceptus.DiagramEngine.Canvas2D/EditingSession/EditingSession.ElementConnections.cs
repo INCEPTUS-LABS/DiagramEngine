@@ -11,7 +11,7 @@ namespace Inceptus.DiagramEngine.Canvas2D.EditingSession;
 
 public sealed partial class EditingSession
 {
-    private readonly ConnectorRoutingStatePreparer? _elementConnectionRoutingPreparer;
+    private ConnectorRoutingStatePreparer? _elementConnectionRoutingPreparer;
 
     internal async ValueTask<AnchorConnectionCreationPlan?> ChooseElementConnectionAsync(DocumentSnapshot document,
         ImmutableArray<ElementConnectionCandidate> candidates, CancellationToken cancellationToken)

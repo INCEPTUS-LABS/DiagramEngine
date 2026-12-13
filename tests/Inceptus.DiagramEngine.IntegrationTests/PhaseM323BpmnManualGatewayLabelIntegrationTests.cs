@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.HitTesting;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -18,7 +17,7 @@ using Inceptus.DiagramEngine.Contracts.Routing;
 using Inceptus.DiagramEngine.Contracts.Semantics;
 using Inceptus.DiagramEngine.Contracts.Visuals;
 using Inceptus.DiagramEngine.Runtime.Commands;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
+
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -39,7 +38,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
     [Fact]
     public async Task LabelMoveIsSceneOnlyUntilOneVisualCommitAndNoOpUndoRedoAreExact()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         var events = AttachSubscriber(harness.Session);
         var initial = harness.State;
@@ -155,13 +154,13 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
         Assert.Equal(noOpState.HistoryStatus, harness.State.HistoryStatus);
         Assert.Single(events.Events);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.False(NodeLabelVisualOverride.TryRead(
             GatewayVisual(harness).Properties,
             out _));
         Assert.Equal(automaticLabelBounds, LabelInteractionBody(harness.Scene).Bounds);
 
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.Equal(expectedOverride, ReadGatewayOverride(harness));
         Assert.Equal(automaticLabelBounds.Translate(delta),
             LabelInteractionBody(harness.Scene).Bounds);
@@ -194,7 +193,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
         double deltaX,
         double deltaY)
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         await MoveLabelAsync(
             harness,
@@ -277,7 +276,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
     public async Task NameEditKeepsManualBoxAndResetClearsOnlyOverrideWithUndoRedo()
     {
         const string longName = "Is the customer order approved?";
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         await MoveLabelAsync(
             harness,
@@ -286,22 +285,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
             pointerId: 3250);
         var manualOverride = ReadGatewayOverride(harness);
         var manualBounds = LabelInteractionBody(harness.Scene).Bounds;
-        var properties = Assert.IsType<DocumentCanvasPropertySnapshot>(
-            await harness.Host.OpenPropertiesAsync(
-                BpmnDemoPipeline.ExclusiveGatewayVisualId));
-        var draft = new DocumentCanvasPropertiesDraft(properties);
-        Assert.True(draft.TryGetDataField(
-            new ElementPropertyFieldId("name"),
-            out var nameField));
-        Assert.IsType<DocumentCanvasDataPropertyDraft>(nameField).EditorValue = longName;
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: true,
-            BpmnDemoPipeline.ExclusiveGatewayVisualId,
-            isDirty: true));
-
-        var nameResult = await harness.Host.ApplyPropertiesAsync(draft);
-
-        Assert.Equal(DocumentCanvasPropertiesApplyStatus.Committed, nameResult.Status);
+        await harness.ApplyAsync(BpmnDemoPipeline.ExclusiveGatewayVisualId, "name", PropertyValue.FromText(longName));
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
         Assert.Equal(manualBounds, LabelInteractionBody(harness.Scene).Bounds);
         Assert.Equal(longName, GatewayName(harness));
@@ -310,34 +294,24 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
         Assert.All(GatewayTextLines(harness.Scene), line =>
             Assert.Equal(manualBounds, line.Clip));
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal("Approved?", GatewayName(harness));
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.Equal(longName, GatewayName(harness));
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
 
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: false,
-            targetVisualStateId: null,
-            isDirty: false));
         var events = AttachSubscriber(harness.Session);
         var beforeReset = harness.State;
-        await harness.Pointer.ContextMenuDocumentPointAsync(
-            harness.Scene,
-            Center(LabelInteractionBody(harness.Scene).Bounds));
-        var context = Assert.IsType<DocumentCanvasContextMenuState>(
-            harness.Host.CaptureState().ContextMenu);
-        Assert.Equal(BpmnDemoPipeline.ExclusiveGatewayVisualId,
-            context.TargetVisualStateId);
-        var resetAction = Assert.IsType<Canvas2DNodeLabelContextAction>(
-            context.NodeLabelAction);
-        Assert.Equal(BpmnDemoPipeline.ExclusiveGatewayVisualId,
-            resetAction.TargetVisualStateId);
+        var context = await interaction.PointerContextMenuAsync(harness.Scene.ViewportTransform.TransformPoint(Center(LabelInteractionBody(harness.Scene).Bounds)));
+        Assert.Equal(BpmnDemoPipeline.ExclusiveGatewayVisualId, Assert.Single(context.SessionState.EditorState.Selection));
+        var resetAction = Assert.IsType<Canvas2DNodeLabelContextAction>(context.NodeLabelContextAction);
+        Assert.Equal(BpmnDemoPipeline.ExclusiveGatewayVisualId, resetAction.TargetVisualStateId);
         Assert.True(resetAction.IsCurrent(harness.Scene, GatewayVisual(harness)));
-
-        var reset = Assert.IsType<Inceptus.DiagramEngine.Contracts.History.HistoryOperationResult>(
-            await harness.Host.ExecuteNodeLabelContextActionAsync());
+        var command = Canvas2DContextActionPlanner.ResetNodeLabel(harness.Composition.Document.CaptureSnapshot(), harness.Scene, resetAction);
+        Assert.NotNull(command);
+        var reset = await harness.Session.ExecuteAsync(command);
+        await harness.IdleAsync();
         await WaitForEventCountAsync(events, 1);
 
         Assert.True(reset.IsCommitted);
@@ -352,26 +326,24 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
             out _));
         AssertAutomaticOutsideBelow(harness.Scene);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
         Assert.Equal(manualBounds, LabelInteractionBody(harness.Scene).Bounds);
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.False(NodeLabelVisualOverride.TryRead(
             GatewayVisual(harness).Properties,
             out _));
         AssertAutomaticOutsideBelow(harness.Scene);
 
-        await harness.Pointer.ContextMenuDocumentPointAsync(
-            harness.Scene,
-            Center(LabelInteractionBody(harness.Scene).Bounds));
-        Assert.Null(harness.Host.CaptureState().ContextMenu?.NodeLabelAction);
+        var automaticContext = await interaction.PointerContextMenuAsync(harness.Scene.ViewportTransform.TransformPoint(Center(LabelInteractionBody(harness.Scene).Bounds)));
+        Assert.Null(automaticContext.NodeLabelContextAction);
     }
 
     [Fact]
     public async Task EmptyNameSuppressesLabelWhileExactManualOverrideReappearsOnRestore()
     {
         const string restoredName = "Restored approval decision?";
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         await MoveLabelAsync(
             harness,
@@ -380,70 +352,35 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
             pointerId: 3253);
         var manualOverride = ReadGatewayOverride(harness);
         var manualBounds = LabelInteractionBody(harness.Scene).Bounds;
-        var properties = Assert.IsType<DocumentCanvasPropertySnapshot>(
-            await harness.Host.OpenPropertiesAsync(
-                BpmnDemoPipeline.ExclusiveGatewayVisualId));
-        var emptyDraft = new DocumentCanvasPropertiesDraft(properties);
-        Assert.True(emptyDraft.TryGetDataField(
-            new ElementPropertyFieldId("name"),
-            out var emptyNameField));
-        Assert.IsType<DocumentCanvasDataPropertyDraft>(emptyNameField).EditorValue = string.Empty;
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: true,
-            BpmnDemoPipeline.ExclusiveGatewayVisualId,
-            isDirty: true));
-
-        var emptied = await harness.Host.ApplyPropertiesAsync(emptyDraft);
-
-        Assert.Equal(DocumentCanvasPropertiesApplyStatus.Committed, emptied.Status);
+        await harness.ApplyAsync(BpmnDemoPipeline.ExclusiveGatewayVisualId, "name", PropertyValue.FromText(string.Empty));
         Assert.Equal(string.Empty, GatewayName(harness));
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
         AssertGatewayLabelAbsent(harness);
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal("Approved?", GatewayName(harness));
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
         Assert.Equal(manualBounds, LabelInteractionBody(harness.Scene).Bounds);
 
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.Equal(string.Empty, GatewayName(harness));
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
         AssertGatewayLabelAbsent(harness);
 
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: false,
-            targetVisualStateId: null,
-            isDirty: false));
-        var reopened = await harness.OpenNodePropertiesAsync(
-            BpmnDemoPipeline.ExclusiveGatewayVisualId);
-        var restoredDraft = new DocumentCanvasPropertiesDraft(reopened);
-        Assert.True(restoredDraft.TryGetDataField(
-            new ElementPropertyFieldId("name"),
-            out var restoredNameField));
-        Assert.Equal(string.Empty,
-            Assert.IsType<DocumentCanvasDataPropertyDraft>(restoredNameField).EditorValue);
-        Assert.IsType<DocumentCanvasDataPropertyDraft>(restoredNameField).EditorValue =
-            restoredName;
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: true,
-            BpmnDemoPipeline.ExclusiveGatewayVisualId,
-            isDirty: true));
-
-        var restored = await harness.Host.ApplyPropertiesAsync(restoredDraft);
-
-        Assert.Equal(DocumentCanvasPropertiesApplyStatus.Committed, restored.Status);
+        Assert.Equal(string.Empty, harness.Inspect(BpmnDemoPipeline.ExclusiveGatewayVisualId).Fields.Single(f => f.Id == "name").Value!.TextValue);
+        await harness.ApplyAsync(BpmnDemoPipeline.ExclusiveGatewayVisualId, "name", PropertyValue.FromText(restoredName));
         Assert.Equal(restoredName, GatewayName(harness));
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
         Assert.Equal(manualBounds, LabelInteractionBody(harness.Scene).Bounds);
         Assert.Equal(restoredName, string.Join(' ', GatewayTextLines(harness.Scene)
             .Select(static item => item.Geometry.Content)));
 
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.Equal(string.Empty, GatewayName(harness));
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
         AssertGatewayLabelAbsent(harness);
 
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.Equal(restoredName, GatewayName(harness));
         Assert.Equal(manualOverride, ReadGatewayOverride(harness));
         Assert.Equal(manualBounds, LabelInteractionBody(harness.Scene).Bounds);
@@ -453,32 +390,14 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
     public async Task ManualWidthRewrapsLongNameAndManualHeightClipsWithoutFontOrNodeChanges()
     {
         const string longName = "Is the customer order approved?";
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         await MoveLabelAsync(
             harness,
             interaction,
             new VectorD(88d, 43d),
             pointerId: 3255);
-        var properties = Assert.IsType<DocumentCanvasPropertySnapshot>(
-            await harness.Host.OpenPropertiesAsync(
-                BpmnDemoPipeline.ExclusiveGatewayVisualId));
-        var draft = new DocumentCanvasPropertiesDraft(properties);
-        Assert.True(draft.TryGetDataField(
-            new ElementPropertyFieldId("name"),
-            out var nameField));
-        Assert.IsType<DocumentCanvasDataPropertyDraft>(nameField).EditorValue = longName;
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: true,
-            BpmnDemoPipeline.ExclusiveGatewayVisualId,
-            isDirty: true));
-        Assert.Equal(
-            DocumentCanvasPropertiesApplyStatus.Committed,
-            (await harness.Host.ApplyPropertiesAsync(draft)).Status);
-        Assert.True(harness.Host.UpdatePropertiesFormState(
-            isOpen: false,
-            targetVisualStateId: null,
-            isDirty: false));
+        await harness.ApplyAsync(BpmnDemoPipeline.ExclusiveGatewayVisualId, "name", PropertyValue.FromText(longName));
 
         var nodeBounds = NodeBody(harness.Scene).Bounds;
         var initialOverride = ReadGatewayOverride(harness);
@@ -533,7 +452,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
     [Fact]
     public async Task OwnerMoveAndResizePreserveRelativeOverrideWhileRoutesAndAnchorsFollowOwner()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         await MoveLabelAsync(
             harness,
@@ -608,7 +527,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
     [Fact]
     public async Task TaskLabelRemainsFixedAndNormalizesToItsOwningTask()
     {
-        await using var harness = await HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var graph = Assert.IsType<ProjectedGraph>(harness.State.ProjectedGraph);
         var taskNode = Assert.Single(graph.Nodes, node =>
             node.Source.SemanticElementId == BpmnDemoPipeline.TaskId);
@@ -645,7 +564,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
     }
 
     private static async Task<NodeLabelVisualOverride> MoveLabelAsync(
-        HostHarness harness,
+        NativeSessionFixture harness,
         Canvas2DInteractionController interaction,
         VectorD delta,
         long pointerId)
@@ -675,7 +594,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
     }
 
     private static async Task<Canvas2DInteractionResult> MoveNodeAsync(
-        HostHarness harness,
+        NativeSessionFixture harness,
         Canvas2DInteractionController interaction,
         VectorD delta,
         long pointerId)
@@ -703,7 +622,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
     }
 
     private static async Task<Canvas2DInteractionResult> ResizeLabelAsync(
-        HostHarness harness,
+        NativeSessionFixture harness,
         Canvas2DInteractionController interaction,
         string role,
         VectorD delta,
@@ -796,15 +715,15 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
             .ThenBy(static item => item.Id.Value, StringComparer.Ordinal)
             .ToArray();
 
-    private static VisualStateSnapshot GatewayVisual(HostHarness harness) =>
+    private static VisualStateSnapshot GatewayVisual(NativeSessionFixture harness) =>
         harness.Composition.Document.VisualModel.VisualStates.Single(visual =>
             visual.Id == BpmnDemoPipeline.ExclusiveGatewayVisualId);
 
-    private static VisualStateSnapshot TaskVisual(HostHarness harness) =>
+    private static VisualStateSnapshot TaskVisual(NativeSessionFixture harness) =>
         harness.Composition.Document.VisualModel.VisualStates.Single(visual =>
             visual.Id == BpmnDemoPipeline.TaskVisualId);
 
-    private static NodeLabelVisualOverride ReadGatewayOverride(HostHarness harness)
+    private static NodeLabelVisualOverride ReadGatewayOverride(NativeSessionFixture harness)
     {
         Assert.True(NodeLabelVisualOverride.TryRead(
             GatewayVisual(harness).Properties,
@@ -812,7 +731,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
         return Assert.IsType<NodeLabelVisualOverride>(visualOverride);
     }
 
-    private static string GatewayName(HostHarness harness) => harness.Composition.Document
+    private static string GatewayName(NativeSessionFixture harness) => harness.Composition.Document
         .SemanticModel.Elements.Single(element =>
             element.Id == BpmnDemoPipeline.ExclusiveGatewayId)
         .Properties["BPMN.Name"].TextValue;
@@ -849,7 +768,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
     }
 
     private static ImmutableArray<(ConnectorAnchorId? Source, ConnectorAnchorId? Target)>
-        CaptureGatewayRouteBindings(HostHarness harness) =>
+        CaptureGatewayRouteBindings(NativeSessionFixture harness) =>
         [.. harness.Composition.Document.VisualModel.VisualStates
             .Where(visual => visual.SemanticElementId == BpmnDemoPipeline.SecondSequenceFlowId ||
                 visual.SemanticElementId == BpmnDemoPipeline.ThirdSequenceFlowId ||
@@ -893,7 +812,7 @@ public sealed class PhaseM323BpmnManualGatewayLabelIntegrationTests
         Assert.Equal(Center(nodeBounds).X, Center(labelBounds).X, precision: 8);
     }
 
-    private static void AssertGatewayLabelAbsent(HostHarness harness)
+    private static void AssertGatewayLabelAbsent(NativeSessionFixture harness)
     {
         Assert.DoesNotContain(
             Assert.IsType<ProjectedGraph>(harness.State.ProjectedGraph).Labels,

@@ -58,12 +58,12 @@ public sealed class EditingSessionDecorationSavedGeometryTests
         var provider = new SavedGeometryAnnotationProvider();
         foreach (var revision in new long[] { 1, 2, 3 })
         {
-            var result = await session.ReplaceDecorationsAsync(revision, new(new("test:geometry-annotation"), provider));
+            var result = await session.ReplaceDecorationInputAsync(revision, new(new("test:geometry-annotation"), provider));
             Assert.Equal(Canvas2DDecorationUpdateStatus.Presented, result.Status);
             Assert.Contains(execution.LastFrame!.Items, item => item.Id ==
                 Canvas2DSceneObjectIdentity.ForExtension(new("test:geometry-annotation"), "body").Value);
         }
-        Assert.Equal(Canvas2DDecorationUpdateStatus.Presented, (await session.ReplaceDecorationsAsync(4, null)).Status);
+        Assert.Equal(Canvas2DDecorationUpdateStatus.Presented, (await session.ReplaceDecorationInputAsync(4, null)).Status);
         Assert.Equal(beforeCounts, probes.Select(probe => (probe.BaseCalls, probe.PresentationCalls, probe.ContributionCalls)).ToArray());
         Assert.Same(before, await session.CaptureDocumentSnapshotAsync());
         Assert.Same(beforeState.ProjectedGraph, session.CaptureState().ProjectedGraph);

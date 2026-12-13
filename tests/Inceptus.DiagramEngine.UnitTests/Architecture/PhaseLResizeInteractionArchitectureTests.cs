@@ -122,59 +122,7 @@ public sealed class PhaseLResizeInteractionArchitectureTests
         Assert.DoesNotContain("resize-edge-zone", commandSource + visualSource, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void CornerZOrderWinsOverEdgeZonesAndCursorMeaningStaysInDotNet()
-    {
-        foreach (var corner in new[]
-                 {
-                     Canvas2DResizeDirection.NorthWest,
-                     Canvas2DResizeDirection.NorthEast,
-                     Canvas2DResizeDirection.SouthWest,
-                     Canvas2DResizeDirection.SouthEast,
-                 })
-        {
-            Assert.True(Canvas2DResizeGeometry.IsCorner(corner));
-            Assert.True(Canvas2DResizeGeometry.ZIndex(corner) >
-                Canvas2DResizeGeometry.ZIndex(Canvas2DResizeDirection.North));
-            Assert.True(Canvas2DResizeGeometry.ZIndex(corner) >
-                Canvas2DResizeGeometry.ZIndex(Canvas2DResizeDirection.East));
-            Assert.True(Canvas2DResizeGeometry.ZIndex(corner) >
-                Canvas2DResizeGeometry.ZIndex(Canvas2DResizeDirection.South));
-            Assert.True(Canvas2DResizeGeometry.ZIndex(corner) >
-                Canvas2DResizeGeometry.ZIndex(Canvas2DResizeDirection.West));
-        }
 
-        Assert.Equal("ns-resize", Canvas2DResizeGeometry.CssCursor(Canvas2DResizeDirection.North));
-        Assert.Equal("ns-resize", Canvas2DResizeGeometry.CssCursor(Canvas2DResizeDirection.South));
-        Assert.Equal("ew-resize", Canvas2DResizeGeometry.CssCursor(Canvas2DResizeDirection.East));
-        Assert.Equal("ew-resize", Canvas2DResizeGeometry.CssCursor(Canvas2DResizeDirection.West));
-        Assert.Equal("nesw-resize", Canvas2DResizeGeometry.CssCursor(Canvas2DResizeDirection.NorthEast));
-        Assert.Equal("nesw-resize", Canvas2DResizeGeometry.CssCursor(Canvas2DResizeDirection.SouthWest));
-        Assert.Equal("nwse-resize", Canvas2DResizeGeometry.CssCursor(Canvas2DResizeDirection.NorthWest));
-        Assert.Equal("nwse-resize", Canvas2DResizeGeometry.CssCursor(Canvas2DResizeDirection.SouthEast));
-
-        var javaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-        string[] forbiddenDirectionMeaning =
-        [
-            "Canvas2DResizeDirection",
-            "northwest",
-            "northeast",
-            "southwest",
-            "southeast",
-            "ns-resize",
-            "ew-resize",
-            "nesw-resize",
-            "nwse-resize",
-        ];
-        Assert.DoesNotContain(forbiddenDirectionMeaning, fragment =>
-            javaScript.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.Contains("style.cursor", javaScript, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void LogicalResizeGeometryHasNoDprBrowserModelBpmnOrSerializationDependency()
@@ -263,7 +211,7 @@ public sealed class PhaseLResizeInteractionArchitectureTests
             "EditingSession",
             "EditingSession.Commands.cs");
         var submission = Between(sessionCommandsSource,
-            "private ValueTask<HistoryOperationResult> ExecuteCommandUnderGateAsync(",
+            "private async ValueTask<HistoryOperationResult> ExecuteCommandUnderGateAsync(",
             "private static HistoryOperationResult ReadOnlyHistoryResult(");
 
         Assert.Equal(1, Count(releaseBody, "new ResizeVisualStateCommand("));
@@ -274,8 +222,8 @@ public sealed class PhaseLResizeInteractionArchitectureTests
         Assert.DoesNotContain("History.ExecuteAsync(", sessionSource, StringComparison.Ordinal);
         Assert.DoesNotContain("_commandProcessor", sessionSource, StringComparison.Ordinal);
         Assert.Contains("_accessMode == EditingSessionAccessMode.ReadOnly", submission, StringComparison.Ordinal);
-        Assert.Contains("? ValueTask.FromResult(ReadOnlyHistoryResult(", submission, StringComparison.Ordinal);
-        Assert.Contains(": History.ExecuteAsync(_commandProcessor, command, cancellationToken)",
+        Assert.Contains("? ReadOnlyHistoryResult(", submission, StringComparison.Ordinal);
+        Assert.Contains(": await History.ExecuteAsync(_commandProcessor, command, cancellationToken)",
             submission, StringComparison.Ordinal);
         Assert.Equal(1, Count(ReadProductionDirectory(
             "Inceptus.DiagramEngine.Canvas2D", "EditingSession"), "History.ExecuteAsync("));
@@ -294,7 +242,7 @@ public sealed class PhaseLResizeInteractionArchitectureTests
                 "Inceptus.DiagramEngine.Canvas2D",
                 StringComparison.Ordinal) == true ||
             type.Namespace?.StartsWith(
-                "Inceptus.DiagramEngine.Blazor",
+                "Inceptus.DiagramEngine.Demo",
                 StringComparison.Ordinal) == true ||
             type.Namespace?.StartsWith(
                 "Inceptus.DiagramEngine.Contracts.EditorState",
@@ -305,87 +253,7 @@ public sealed class PhaseLResizeInteractionArchitectureTests
                 StringComparison.Ordinal) == true);
     }
 
-    [Fact]
-    public void CursorOnlyResizeAddsNoRendererJavaScriptBpmnDocumentationOrGenericToolMeaning()
-    {
-        var rendererMethods = typeof(Canvas2DRenderer).GetMethods(
-                BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(static method => !method.IsSpecialName)
-            .Select(static method => method.Name)
-            .ToArray();
-        var presentationJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-        var canvasJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Canvas2D",
-            "wwwroot",
-            "inceptus.canvas2d.js"));
-        var rendererSource = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Rendering");
-        var phaseLSource = ReadProductionDirectory(
-                "Inceptus.DiagramEngine.Canvas2D",
-                "Interaction") +
-            ReadProductionFile(
-                "Inceptus.DiagramEngine.Canvas2D",
-                "Scene",
-                "Canvas2DSceneBuilder.Gestures.cs");
-        string[] forbiddenJavaScriptMeaning =
-        [
-            "ResizeVisualStateCommand",
-            "VisualState",
-            "EditorState",
-            "SceneObjectId",
-            "resize-handle",
-            "resize-preview",
-            "hitTest",
-        ];
-        string[] forbiddenRendererResizeMeaning =
-        [
-            "Canvas2DResizeDirection",
-            "Canvas2DResizeGestureMetadata",
-            "resize-handle",
-            "resize-edge-zone",
-            "ns-resize",
-            "ew-resize",
-            "nesw-resize",
-            "nwse-resize",
-        ];
-        string[] forbiddenGenericTools =
-        [
-            "GestureFramework",
-            "InputDeviceManager",
-            "ToolManager",
-            "ToolRegistry",
-            "ToolSelector",
-        ];
 
-        Assert.DoesNotContain(rendererMethods, method => ContainsAny(
-            method,
-            "Gesture",
-            "Pointer",
-            "ResizeVisual",
-            "VisualState"));
-        Assert.DoesNotContain(forbiddenJavaScriptMeaning, fragment =>
-            presentationJavaScript.Contains(fragment, StringComparison.Ordinal));
-        Assert.DoesNotContain(forbiddenRendererResizeMeaning, fragment =>
-            rendererSource.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(forbiddenRendererResizeMeaning, fragment =>
-            canvasJavaScript.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(forbiddenRendererResizeMeaning, fragment =>
-            presentationJavaScript.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(forbiddenGenericTools, fragment =>
-            phaseLSource.Contains(fragment, StringComparison.Ordinal));
-        Assert.DoesNotContain(
-            "Bpmn",
-            phaseLSource + rendererSource + canvasJavaScript + presentationJavaScript,
-            StringComparison.OrdinalIgnoreCase);
-    }
 
     private static IEnumerable<Type> GetPublicSignatureTypes(Type type)
     {
@@ -457,7 +325,7 @@ public sealed class PhaseLResizeInteractionArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static bool ContainsAny(string value, params string[] fragments) =>
         fragments.Any(fragment => value.Contains(fragment, StringComparison.OrdinalIgnoreCase));

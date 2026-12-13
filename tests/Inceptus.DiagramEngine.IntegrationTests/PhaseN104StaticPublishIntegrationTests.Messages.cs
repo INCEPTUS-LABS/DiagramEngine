@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Inceptus.Bpmn.Integration;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -38,18 +38,18 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
     [InlineData("send-task")]
     public async Task MessagePublicationPreservesCapturedGeometryAndExecutionAcrossAllViewOptions(string scenario)
     {
-        var composition = await new BpmnModelerCompositionFactory(initialDocument: MessageSnapshot(scenario)).CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateAsync(MessageSnapshot(scenario));
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync("message-publication", new Canvas2DSurfaceSize(1400, 900, 1))).Succeeded);
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attached = await EditingSession.AttachAsync(composition.Document, renderer, composition.Configuration);
         await using var session = Assert.IsType<EditingSession>(attached.Session);
         await AddMessageAsync(session);
-        await BpmnModelerTestComposition.SetRoutingTypeAsync(session, new("message:visual"), ConnectorRoutingType.Manual);
+        await NativeBpmnTestPipeline.SetRoutingTypeAsync(session, new("message:visual"), ConnectorRoutingType.Manual);
         var before = session.CaptureState();
         var document = composition.Document.CaptureSnapshot();
-        Assert.Equal(ConnectorRoutingType.Manual, BpmnModelerTestComposition.SavedRoute(document, new("message:visual")).RoutingType);
+        Assert.Equal(ConnectorRoutingType.Manual, NativeBpmnTestPipeline.SavedRoute(document, new("message:visual")).RoutingType);
         Assert.True(BpmnDocumentSerializer.Deserialize(BpmnDocumentSerializer.Serialize(document).AsMemory()).Succeeded);
         var captured = await session.CapturePresentationAsync(before.ModelProfileViewState, before.ModelProfileElementViewState);
         Assert.True(captured.Succeeded, Diagnostics(captured.Diagnostics));
@@ -58,7 +58,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
         foreach (var pools in new[] { false, true })
             foreach (var current in new[] { false, true })
             {
-                var generated = new PublishingPackageGenerator().Generate(document, capture, new BpmnPublishingOptions
+                var generated = new BpmnPublicationCompiler(Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create()).Generate(document, capture, new BpmnPublishingOptions
                 {
                     IncludePools = pools,
                     InitialViewMode = current ? BpmnPublishingInitialViewMode.CurrentEditorView : BpmnPublishingInitialViewMode.FitEntireDiagram,
@@ -119,11 +119,11 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
     [InlineData("PT5M", 5000)]
     public async Task BoundaryTimerPublicationUsesPresentationDelayWithoutChangingDocumentOrHistory(string definition, double expectedDelay)
     {
-        var composition = await new BpmnModelerCompositionFactory(initialDocument: MessageSnapshot("timer", definition)).CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateAsync(MessageSnapshot("timer", definition));
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync("invalid-timer", new Canvas2DSurfaceSize(1400, 900, 1))).Succeeded);
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(composition.Document, renderer, composition.Configuration);
         await using var session = Assert.IsType<EditingSession>(attachment.Session);
         await AddMessageAsync(session);
@@ -131,7 +131,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
         var capture = await session.CapturePresentationAsync(state.ModelProfileViewState, state.ModelProfileElementViewState);
         Assert.True(capture.Succeeded, Diagnostics(capture.Diagnostics));
         var document = composition.Document.CaptureSnapshot();
-        var generated = new PublishingPackageGenerator().Generate(document, capture.Capture!);
+        var generated = new BpmnPublicationCompiler(Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create()).Generate(document, capture.Capture!);
         Assert.True(generated.Succeeded, Diagnostics(generated.Diagnostics));
         Assert.Empty(generated.Diagnostics);
         Assert.Equal(expectedDelay, Assert.Single(generated.Package!.Snapshot.Execution!.AttachedTriggers).DelayMs);
@@ -146,11 +146,11 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
     [InlineData(true)]
     public async Task PublicationDiagnosticsStayInAuthoringResultAndNeverEnterStandalonePackage(bool includePools)
     {
-        var composition = await new BpmnModelerCompositionFactory(initialDocument: MessageSnapshot("warning")).CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateAsync(MessageSnapshot("warning"));
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync("authoring-diagnostics", new Canvas2DSurfaceSize(1400, 900, 1))).Succeeded);
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(composition.Document, renderer, composition.Configuration);
         await using var session = Assert.IsType<EditingSession>(attachment.Session);
         await AddMessageAsync(session, "notification");
@@ -158,7 +158,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
         var document = composition.Document.CaptureSnapshot();
         var captured = await session.CapturePresentationAsync(before.ModelProfileViewState, before.ModelProfileElementViewState);
         Assert.True(captured.Succeeded, Diagnostics(captured.Diagnostics));
-        var result = new PublishingPackageGenerator().Generate(document, captured.Capture!,
+        var result = new BpmnPublicationCompiler(Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create()).Generate(document, captured.Capture!,
             new BpmnPublishingOptions { IncludePools = includePools });
         Assert.True(result.Succeeded, Diagnostics(result.Diagnostics));
         var warning = Assert.Single(result.Diagnostics);
@@ -174,8 +174,11 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
             using var reader = new StreamReader(archive.GetEntry(name)!.Open());
             var content = await reader.ReadToEndAsync();
             Assert.DoesNotContain(warning.Code, content, StringComparison.Ordinal);
+            Assert.DoesNotContain(warning.Message, content, StringComparison.Ordinal);
             Assert.DoesNotContain("is visual only", content, StringComparison.Ordinal);
-            Assert.DoesNotContain("viewer-status", content, StringComparison.Ordinal);
+            // External shell status markup is host-owned. Native data still contains
+            // neither UI identifiers nor authoring diagnostics.
+            if (name != "index.html") Assert.DoesNotContain("viewer-status", content, StringComparison.Ordinal);
             Assert.DoesNotContain("Loading process", content, StringComparison.Ordinal);
         }
         Assert.Same(document, composition.Document.CaptureSnapshot());

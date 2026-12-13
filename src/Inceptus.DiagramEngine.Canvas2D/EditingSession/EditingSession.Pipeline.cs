@@ -49,7 +49,8 @@ public sealed partial class EditingSession
             ModelProfileViewStateSnapshot? requestedModelProfileViewState = null,
             ModelProfileElementViewStateSnapshot? requestedModelProfileElementViewState = null,
             Canvas2DScene? panSource = null,
-            Canvas2DScene? transientSource = null)
+            Canvas2DScene? transientSource = null,
+            DocumentRevision? scenePredecessor = null)
     {
         CancellationTokenSource? preceding;
         Canvas2DScene? staleToDispose;
@@ -224,6 +225,15 @@ public sealed partial class EditingSession
             {
                 sceneOnlyArtifacts = null;
             }
+
+            // Gesture retirement can supersede the first Scene-only run for a committed
+            // Scene-only edit. Qualify its target revision once against the completed predecessor
+            // so compatible follow-up work for that same revision can retain the pixels.
+            if (_hostingOptions is not null && sceneOnlyArtifacts is not null && scenePredecessor is { } predecessor &&
+                _hostingFrame is { } frame && _hostingFrameContext == activeScopeId &&
+                frame.Document.AttachmentId == _attachmentIdentity && frame.Document.DocumentId == snapshot.DocumentId &&
+                frame.Document.Revision == predecessor)
+                _hostingRetainedForRevision = snapshot.Revision;
 
             var panEditorState = EditorState.CaptureSnapshot();
             var deferPanPresentation = panSource is not null && sceneOnlyArtifacts is not null &&
@@ -430,6 +440,8 @@ public sealed partial class EditingSession
         EditingSessionPipelineResult result;
         try
         {
+            if (_hostingOptions is not null)
+                await PrepareHostingPresentationAsync(generation, sceneOnlyArtifacts is not null).ConfigureAwait(false);
             result = activeScopeId is DocumentPresentationContext documentContext && sceneOnlyArtifacts is null
                 ? await _pipeline.RunDocumentPresentationAsync(snapshot, documentContext, editorState,
                     pipelineModelProfileViewState, pipelineModelProfileElementViewState, runCancellation.Token).ConfigureAwait(false)
@@ -515,7 +527,12 @@ public sealed partial class EditingSession
         EditingSessionOperationStatus operationStatus;
         lock (_sync)
         {
-            if (_closing || _closed || generation != _generation)
+            var currentDocument = _closing || _closed || generation != _generation
+                ? null
+                : AttachedDocument.CaptureSnapshot();
+            // Native commits can precede their FIFO event and the resulting generation change.
+            if (currentDocument is null ||
+                (currentDocument.DocumentId == snapshot.DocumentId && currentDocument.Revision > snapshot.Revision))
             {
                 sceneToDispose = result.Scene;
                 operationStatus = _closing || _closed
@@ -539,7 +556,7 @@ public sealed partial class EditingSession
                 stateChanged = true;
                 PulseStateUnderLock();
             }
-            else if (HasValidProvenance(result, snapshot, activeScopeId) &&
+            else if (HasValidProvenance(result, snapshot, currentDocument, activeScopeId) &&
                      !result.ReusedPanContent &&
                      TryReconcileEditorStateForScene(
                          editorState,
@@ -560,7 +577,7 @@ public sealed partial class EditingSession
                 stateChanged = true;
                 PulseStateUnderLock();
             }
-            else if (HasValidProvenance(result, snapshot, activeScopeId) &&
+            else if (HasValidProvenance(result, snapshot, currentDocument, activeScopeId) &&
                      (!EditorState.CaptureSnapshot().Equals(editorState) ||
                       ((result.ReusedPanContent || result.ReusedMoveContent || result.ReusedSelectionContent ||
                         result.ReusedPlacementContent || result.ReusedSpatialResizeContent || result.ReusedNodeLabelMoveContent ||
@@ -580,6 +597,7 @@ public sealed partial class EditingSession
             else if (!CanInstall(
                          result,
                          snapshot,
+                         currentDocument,
                          activeScopeId,
                          editorState,
                          sourceModelProfileViewState,
@@ -684,7 +702,11 @@ public sealed partial class EditingSession
         {
             fallbackToDispose?.Dispose();
         }
-        if (staleToRender is not null)
+        if (_hostingOptions is not null && operationStatus is EditingSessionOperationStatus.Failed or EditingSessionOperationStatus.Cancelled)
+        {
+            await SuppressHostingSurfaceAsync(generation).ConfigureAwait(false);
+        }
+        else if (staleToRender is not null)
         {
             await RenderLastKnownGoodSceneAsync(generation, staleToRender)
                 .ConfigureAwait(false);
@@ -749,40 +771,29 @@ public sealed partial class EditingSession
     private bool CanInstall(
         EditingSessionPipelineResult result,
         DocumentSnapshot snapshot,
+        DocumentSnapshot currentDocument,
         PresentationViewContext activeScopeId,
         EditorStateSnapshot editorState,
         ModelProfileViewStateSnapshot sourceModelProfileViewState,
         ModelProfileElementViewStateSnapshot sourceModelProfileElementViewState)
     {
-        var scene = result.Scene!;
-        var artifacts = result.Artifacts!;
-        return AttachedDocument.DocumentId == snapshot.DocumentId &&
-            AttachedDocument.Revision == snapshot.Revision &&
-            _presentationContext == activeScopeId &&
+        return HasValidProvenance(result, snapshot, currentDocument, activeScopeId) &&
             _activeModelProfileViewState.Equals(sourceModelProfileViewState) &&
             _activeModelProfileElementViewState.Equals(
                 sourceModelProfileElementViewState) &&
-            EditorState.CaptureSnapshot().Equals(editorState) &&
-            artifacts.IsCompatibleWith(
-                snapshot.DocumentId,
-                snapshot.Revision,
-                activeScopeId) &&
-            scene.DocumentId == snapshot.DocumentId &&
-            scene.SourceRevision == snapshot.Revision &&
-            IsScenePresentationCompatible(scene, artifacts, activeScopeId) &&
-            scene.LayoutAlgorithmId == artifacts.LayoutResult.AlgorithmId &&
-            scene.RoutingAlgorithmId == artifacts.RoutingResult.RoutingAlgorithmId;
+            EditorState.CaptureSnapshot().Equals(editorState);
     }
 
     private bool HasValidProvenance(
         EditingSessionPipelineResult result,
         DocumentSnapshot snapshot,
+        DocumentSnapshot currentDocument,
         PresentationViewContext activeScopeId)
     {
         var scene = result.Scene!;
         var artifacts = result.Artifacts!;
-        return AttachedDocument.DocumentId == snapshot.DocumentId &&
-            AttachedDocument.Revision == snapshot.Revision &&
+        return currentDocument.DocumentId == snapshot.DocumentId &&
+            currentDocument.Revision == snapshot.Revision &&
             _presentationContext == activeScopeId &&
             artifacts.IsCompatibleWith(
                 snapshot.DocumentId,
@@ -1183,7 +1194,10 @@ public sealed partial class EditingSession
             nodeGeometryImpact: recoveryTransition is null
                 ? change.NodeGeometryImpact
                 : null,
-            scopeTransition: recoveryTransition);
+            scopeTransition: recoveryTransition,
+            scenePredecessor: change.PipelineInvalidation == PipelineInvalidation.Scene &&
+                change.AffectedComponents == AuthoritativeDocumentComponent.VisualModel
+                    ? change.PreviousRevision : null);
         lock (_sync)
         {
             if (change.CommittedRevision > _observedEventRevision)
@@ -1234,6 +1248,12 @@ public sealed partial class EditingSession
                 change.CommittedRevision);
             _artifacts = reboundArtifacts;
             _compatibleArtifacts = reboundArtifacts;
+            // Metadata-only commits preserve the already completed pixels. Rebind their
+            // provenance with the authoritative Scene; do not claim a new render/frame.
+            if (_hostingOptions is not null && _presentedGeneration == _generation &&
+                _hostingFrame is { } frame && frame.Document.AttachmentId == _attachmentIdentity &&
+                frame.Document.DocumentId == change.DocumentId && frame.Document.Revision == change.PreviousRevision)
+                _hostingFrame = frame with { Document = new(_sessionIdentity, _attachmentIdentity, change.DocumentId, change.CommittedRevision) };
 
             foreach (var scopeId in _inactiveScopeArtifacts.Keys.ToArray())
             {

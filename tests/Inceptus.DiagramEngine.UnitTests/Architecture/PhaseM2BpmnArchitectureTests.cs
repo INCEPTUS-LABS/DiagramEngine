@@ -176,7 +176,7 @@ public sealed class PhaseM2BpmnArchitectureTests
                    "Inceptus.DiagramEngine.Canvas2D",
                    StringComparison.Ordinal) ||
                namespaceName.StartsWith(
-                   "Inceptus.DiagramEngine.Blazor",
+                   "Inceptus.DiagramEngine.Demo",
                    StringComparison.Ordinal);
     }
 

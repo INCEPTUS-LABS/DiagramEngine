@@ -47,5 +47,16 @@ public sealed class EditorStateStore
         return ReferenceEquals(Interlocked.CompareExchange(ref _entry, replacement, current), current);
     }
 
+    internal bool TryUpdateOrdered(EditorStateSnapshot expectedSnapshot, EditorStateSnapshot updatedSnapshot,
+        ImmutableArray<VisualStateId> selectionOrder)
+    {
+        if (selectionOrder.IsDefault || selectionOrder.Length != updatedSnapshot.Selection.Length ||
+            selectionOrder.Distinct().Count() != selectionOrder.Length || selectionOrder.Any(id => !updatedSnapshot.Selection.Contains(id)))
+            throw new ArgumentException("Interaction order must contain exactly the logical selection.", nameof(selectionOrder));
+        var current = Volatile.Read(ref _entry);
+        if (!ReferenceEquals(current.Snapshot, expectedSnapshot)) return false;
+        return ReferenceEquals(Interlocked.CompareExchange(ref _entry, new Entry(updatedSnapshot, selectionOrder), current), current);
+    }
+
     private sealed record Entry(EditorStateSnapshot Snapshot, ImmutableArray<VisualStateId> SelectionOrder);
 }

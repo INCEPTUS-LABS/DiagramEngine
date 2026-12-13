@@ -203,6 +203,13 @@ public sealed class DocumentContractArchitectureTests
                          BindingFlags.Public | BindingFlags.Instance |
                          BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
+                // Stage 6 exposes immutable publication bytes, never serializer types or options.
+                if (type == typeof(Inceptus.DiagramEngine.Contracts.Publishing.PublishedProcessArtifact) &&
+                    member.Name is "ProcessJson" or "get_ProcessJson" or "set_ProcessJson")
+                {
+                    Assert.Equal(typeof(System.Collections.Immutable.ImmutableArray<byte>), type.GetProperty("ProcessJson")!.PropertyType);
+                    continue;
+                }
                 Assert.DoesNotContain(
                     forbiddenOwnNameFragments,
                     fragment => member.Name.Contains(fragment, StringComparison.OrdinalIgnoreCase));

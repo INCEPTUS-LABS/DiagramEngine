@@ -1,0 +1,547 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Routing
+@using Inceptus.DiagramEngine.Bpmn.Appearance
+@using Inceptus.DiagramEngine.Bpmn.Semantics
+@using Inceptus.DiagramEngine.Blazor.Components
+@using Inceptus.DiagramEngine.Bpmn.ContextMenus
+@using Inceptus.DiagramEngine.Contracts.Hosting
+@using Inceptus.DiagramEngine.Contracts.Properties
+@using Inceptus.DiagramEngine.Contracts.Primitives
+@implements IAsyncDisposable
+@inject IDiagramSessionFactory Factory
+@inject Microsoft.JSInterop.IJSRuntime JavaScript
+@inject NavigationManager Navigation
+
+<main @ref="_root" class="external-editor @(_dark ? "dark" : "light") @(_maximized ? "maximized" : "")" lang="@_language" @onkeydown="HostKeyDown">
+@if (_model is { } model)
+{
+    var state = model.State;
+    var ready = state.Guards.Geometry.IsAvailable;
+    <div class="shell" inert="@(HasModal ? "" : null)">
+        <header class="masthead">
+            <select class="mode" aria-label="@T("Workspace mode")" value="@Mode.ToString()" @onchange="SelectMode" @key="_selectorVersion">
+                <option value="Editable">@T("Editable")</option><option value="ReadOnly">@T("Read-only")</option><option value="Simulation">@T("Simulation")</option>
+            </select>
+            <nav aria-label="@T("Workspace tools")">
+                <button title="@T("Show tips again")" aria-label="@T("Show tips again")" @onclick='() => OpenPanel("tips")'><WorkspaceIcon Key="diagram:undo" /></button>
+                <button @onclick='() => OpenPanel("tips")'>@T("Tips & Guides")</button>
+                <button aria-label="@T("Theme")" title="@T("Theme")" @onclick="ToggleTheme"><WorkspaceIcon Key='@(_dark ? "diagram:sun" : "diagram:moon")' /></button>
+                <select aria-label="@T("Language")" value="@_language" @onchange="ChangeLanguage">
+                    <option value="en">English</option><option value="pl">Polski</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option>
+                </select>
+                <span class="version">@DemoVersion</span>
+            </nav>
+        </header>
+        <section class="filebar" aria-label="@T("Document operations")">
+            <details class="dropdown" name="file-menu"><summary>@T("Import") ▾</summary><div>
+                <label>@T("Open native JSON") <InputFile OnChange="OpenNative" accept=".json,application/json" /></label>
+                @if (!ReadOnly) { <label>@T("Import BPMN XML") <InputFile OnChange="ImportBpmn" accept=".bpmn,.xml,application/xml" /></label> }
+            </div></details>
+            <details class="dropdown" name="file-menu"><summary>@T("Export") ▾</summary><div>
+                <button disabled="@(model.Document is null)" @onclick="Save">@T("Save native JSON")</button>
+                <button disabled="@(model.Document is null)" @onclick="ExportBpmn">@T("Export BPMN XML")</button>
+                <button disabled="@(!ready || _artifactBusy)" @onclick='() => ExportArtifact("svg")'>@T("SVG Image")</button>
+                <button disabled="@(!ready || _artifactBusy)" @onclick='() => ExportArtifact("png")'>@T("PNG Image")</button>
+            </div></details>
+            @if (!ReadOnly) { <button disabled="@(!ready)" @onclick='() => OpenPanel("publish")'>@T("Publish")</button> }
+            <button disabled="@(model.Document is null)" @onclick="ValidateAndShow">@T("Validate")</button>
+            <button @ref="_settingsButton" disabled="@(!state.Guards.View.IsAvailable)" @onclick="OpenSettings">@T("Settings")</button>
+            @if (Mode == DemoWorkspaceMode.ReadOnly) { <button @onclick='() => OpenPanel("information")'>@T("Information")</button> }
+            @if (Mode == DemoWorkspaceMode.Simulation)
+            {
+                <button @onclick='() => OpenPanel("simulation")'>@T("Simulation examples")</button>
+            }
+            <span class="validation-status">@ValidationLabel</span>
+            <span class="save-state">@T(model.Document is null ? "No document" : state.NativeSave.Status == NativeSaveStatus.Clean ? "Saved" : ReadOnly ? "Read-only" : "Unsaved")</span>
+        </section>
+        <div class="workspace @(!ReadOnly && !_collapsed ? "rail-open" : "") @(!ReadOnly && _collapsed ? "rail-shut" : "")">
+            @if (!ReadOnly)
+            {
+                <aside class="toolbox" aria-label="@T("Toolbox")">
+                    <header><strong>@T("Toolbox")</strong><button aria-expanded="@(!_collapsed)" aria-label="@T("Toolbox")" @onclick="() => _collapsed = !_collapsed"><WorkspaceIcon Key='@(_collapsed ? "diagram:expand" : "diagram:collapse")' /></button></header>
+                    @if (!_collapsed)
+                    {
+                        <div class="tool-list"><h3>BPMN</h3>
+                        @foreach (var group in _tools.GroupBy(t => t.Group))
+                        {
+                            var expanded = _expandedGroup == group.Key;
+                            <button class="tool-group" aria-expanded="@expanded" @onclick="() => _expandedGroup = expanded ? null : group.Key">
+                                <span class="group-icon"><WorkspaceIcon Key="@GroupIcon(group.Key)" Bpmn="true" /></span>@T(GroupLabel(group.Key))<span class="disclosure">@(expanded ? "▾" : "▸")</span>
+                            </button>
+                            <div hidden="@(!expanded)">
+                                @foreach (var tool in group)
+                                {
+                                    <button @key="tool.ToolId" class="tool" aria-pressed="@(_activeTool == tool.ToolId && state.Interaction.IsAvailable)" disabled="@(!tool.Available)" title="@T(tool.Reason ?? tool.Label)"
+                                        data-placement="@(CanPlace(tool) ? tool.ToolId.Value : null)" data-guard="@PlacementStamp" draggable="false" @onclick="() => Activate(tool)">
+                                        <WorkspaceIcon Key="@ToolIcon(tool)" Bpmn="true" /> @T(tool.Label)
+                                    </button>
+                                }
+                            </div>
+                        }
+                        </div>
+                    }
+                </aside>
+            }
+            <section class="diagram-area" aria-label="@T("Diagram workspace")">
+                <div class="canvasbar" role="toolbar" aria-label="@T("Editor toolbar")">
+                    <details class="scope dropdown"><summary>@ScopeLabel</summary><div>
+                        @foreach (var target in _navigation) { <button disabled="@(!target.Allowed)" @onclick="() => Navigate(target)">@NavigationLabel(target)</button> }
+                        <button @onclick="Parent">@T("Parent scope")</button>
+                    </div></details>
+                    <button class="doc-props" disabled="@(model.Document is null)" @onclick="DocumentProperties">@T("Document Properties")</button>
+                    @if (!ReadOnly)
+                    {
+                        <button class="icon" title="@T("New diagram")" aria-label="@T("New diagram")" @onclick="NewDiagram"><WorkspaceIcon Key="diagram:new" /></button>
+                        <button disabled="@(!state.History.CanUndo)" @onclick="() => model.History(true)">@T("Undo")</button>
+                        <button disabled="@(!state.History.CanRedo)" @onclick="() => model.History(false)">@T("Redo")</button>
+                        <button class="smart" role="switch" aria-checked="@_smart.ToString().ToLowerInvariant()" @onclick="ToggleSmart"><WorkspaceIcon Key="diagram:smart-edit" /> @T("Smart Edit") <b>@T(_smart ? "ON" : "OFF")</b><i></i></button>
+                    }
+                    <div class="zoom">
+                        <button aria-label="@T("Zoom out")" disabled="@(!ready)" @onclick="() => model.Viewport(new ViewportIntent.ZoomBy(1 / 1.2))"><WorkspaceIcon Key="diagram:zoom-out" /></button>
+                        <button title="@T("Set zoom to 100%")" disabled="@(!ready)" @onclick="() => model.Viewport(new ViewportIntent.ActualSize())">@ZoomLabel</button>
+                        <button aria-label="@T("Zoom in")" disabled="@(!ready)" @onclick="() => model.Viewport(new ViewportIntent.ZoomBy(1.2))"><WorkspaceIcon Key="diagram:zoom-in" /></button>
+                    </div>
+                    @if (!ReadOnly)
+                    {
+                        @foreach (var item in ToolbarActions)
+                        {
+                            <button class="icon" disabled="@(!_availableTools.Contains(item.Id))" title="@T(item.Label)" aria-label="@T(item.Label)" @onclick="() => RunToolbarAction(item.Id)"><WorkspaceIcon Key="@item.Icon" /></button>
+                        }
+                    }
+                    <button class="icon" title="@T("Maximize")" aria-label="@T("Maximize")" @onclick="() => _maximized = !_maximized"><WorkspaceIcon Key='@(_maximized ? "diagram:restore" : "diagram:maximize")' /></button>
+                </div>
+                <div class="surface @(_compact ? "measured-size" : "")">
+                    @if (_mounted) { <DiagramCanvas Session="model.Session" AccessibleName="BPMN diagram" Style="width:100%;height:100%" /> }
+                    @if (_smartMenu && model.Actions is { } smart && !HasModal && _smartAnchor is { } anchor)
+                    {
+                        <div class="smart-panels" @ref="_menuElement" @onkeydown="MenuKeyDown" @onkeydown:stopPropagation>
+                            <div class="smart-functions" role="group" aria-label="@T("Element actions")">
+                                @foreach (var id in SmartFunctions)
+                                {
+                                    if (id == "open-scope" && _smartChild is { } scope)
+                                    {
+                                        <button title="@T("Open SubProcess")" aria-label="@T("Open SubProcess")" @onclick="() => OpenSmartChild(scope, anchor.Geometry.View)"><WorkspaceIcon Key="diagram:open-scope" /></button>
+                                    }
+                                    else if (smart.Actions.FirstOrDefault(a => a.Key.ActionId == id && a.Visible) is { } action &&
+                                        (id != "bpmn:auto-points" || anchor.Target is TargetRef.Visual { OwnerKind: SemanticOwnerKind.Element }))
+                                    {
+                                        @SmartButton(action)
+                                    }
+                                }
+                            </div>
+                            @if (!_successorRows.IsEmpty)
+                            {
+                                <div class="smart-successors" role="group" aria-label="@T("smart next")">
+                                    @foreach (var row in _successorRows)
+                                    {
+                                        <div class="successor-row" role="group" aria-label="@T(row.Label)">
+                                            <span>@T(row.Label)</span><div>@foreach (var action in row.Actions) { @SmartButton(action) }</div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+                <footer role="status" aria-live="polite"><i class="@(ready ? "ready" : "")"></i>@StatusText
+                @if (!state.RuntimeDiagnostics.IsEmpty || !state.SurfaceDiagnostics.IsEmpty)
+                { <button @onclick="RetryRuntime">@T("Retry runtime")</button><button @onclick="RetryRender">@T("Retry rendering")</button> }
+                </footer>
+            </section>
+        </div>
+        <canvas id="@_measurementId" width="1" height="1" aria-hidden="true" class="measure-canvas"></canvas>
+        @if (_panel is not null) { @WorkspacePanel(model) }
+    </div>
+    @if (!_smartMenu && model.Context is { } context && model.Actions is { } actions && !HasModal)
+    {
+        <div class="dismiss-layer" @onpointerdown="DismissMenu" @oncontextmenu:preventDefault></div>
+        <section @ref="_menuElement" tabindex="-1" class="context-panel" style="@MenuStyle(context)" aria-label="@T("Context actions")"
+                 @onkeydown="MenuKeyDown" @onkeydown:stopPropagation @oncontextmenu:preventDefault>
+            @foreach (var group in actions.Actions.Where(a => a.Visible && a.Available && a.Key.ActionId != "bpmn:smart-next" &&
+                a.Key.ActionId != BpmnCanvasBackgroundActions.AddProcessId.Value &&
+                (!ReadOnly || a.Effect is NativeActionEffect.Inspection or NativeActionEffect.View or NativeActionEffect.Navigation)).GroupBy(a => a.Group))
+            {
+                <div class="context-actions">
+                    @foreach (var action in group.OrderBy(PopupActionOrder))
+                    {
+                        <button type="button" @onclick="() => InvokeAction(action)">
+                            <WorkspaceIcon Key="@action.SymbolKey" Bpmn="@(action.Key.VariantKey is not null)" />@T(action.Label)
+                        </button>
+                    }
+                </div>
+            }
+            @if (ReadOnly || _panel == "maintenance")
+            {
+                <div class="context-actions">
+                    <button type="button" disabled="@(!model.Application.Enabled || context.Targets.IsEmpty || context.Targets.All(t => t is TargetRef.Background))" @onclick="InspectAndShow">@T("Inspect in application")</button>
+                    @if (Mode == DemoWorkspaceMode.Simulation) { <button type="button" disabled title="@T("No linked record")">@T("Open linked record")</button> }
+                </div>
+            }
+        </section>
+    }
+    @if (_settingsDraft is { } settings && _leave is null)
+    {
+        @SettingsForm(settings)
+    }
+    else if (model.Draft is { } draft && _leave is null)
+    {
+        if (draft.Sheet.Target is PropertyTarget.Document && !ReferenceEquals(draft, _publicationDraft))
+        {
+            PrepareDocumentForm(draft);
+            <div class="scrim">
+                @if (ColoursFor(draft) is { } colours) { @ColourForm(model, colours) }
+                else { @DocumentForm(model, draft) }
+            </div>
+        }
+        else { @PropertyForm(model, draft) }
+    }
+    @if (_leave is not null)
+    {
+        <div class="scrim"><section @ref="_leaveElement" tabindex="-1" role="dialog" aria-modal="true" aria-label="@T("Unsaved changes")" class="dialog" @onkeydown="LeaveKey" @onkeydown:stopPropagation>
+            <h2>@T("Unsaved changes")</h2><p>@T("Save this diagram before leaving?")</p>
+            <button @onclick='() => AnswerLeave("stay")'>@T("Stay")</button>
+            <button @onclick='() => AnswerLeave("discard")'>@T("Discard and leave")</button>
+            <button @onclick='() => AnswerLeave("save")'>@T("Save and leave")</button>
+        </section></div>
+    }
+    @if (_hostModule is not null)
+    {
+        <NavigationLock OnBeforeInternalNavigation="BeforeNavigation" ConfirmExternalNavigation="@IsDirty" />
+    }
+}
+</main>
+
+@code {
+    private static readonly string[] SmartFunctions = ["bpmn:properties", "open-scope", "bpmn:auto-points", "bpmn:delete"];
+    private RenderFragment SmartButton(ActionDescriptor action) => @<button @key="action.Key" type="button" class="@(action.Key.ActionId == "bpmn:delete" ? "destructive" : null)"
+        data-successor="@action.Key.VariantKey" disabled="@(!action.Available)" aria-label="@T(action.Label)" title="@T(action.Label)" @onclick="() => InvokeAction(action)">
+        <WorkspaceIcon Key="@action.SymbolKey" Bpmn="@(action.Key.VariantKey is not null)" /></button>;
+    private RenderFragment WorkspacePanel(EditorModel model) => @<section class="drawer" aria-label="@T(PanelTitle)" tabindex="-1">
+        <header><h2>@T(PanelTitle)</h2><button aria-label="@T("Close")" @onclick="ClosePanel">×</button></header>
+        @switch (_panel)
+        {
+            case "tips":
+                <p>@T("Choose a tool, then click or drag onto the canvas.")</p>
+                <a href="canvas">@T("Minimal canvas")</a><button @onclick='() => OpenPanel("maintenance")'>@T("Demo maintenance")</button>
+                break;
+            case "publish":
+                <button @onclick="OpenPublicationDetails">@T("Publication")</button>
+                <label><input type="checkbox" @bind="_publishPools" /> @T("Include pools")</label>
+                <label><input type="checkbox" @bind="_publishCurrentView" /> @T("Publish current view")</label>
+                <button disabled="@_artifactBusy" @onclick='() => ExportArtifact("publication")'>@T("Publish process")</button>
+                break;
+            case "validation":
+                <p>@ValidationLabel</p>
+                @if (_validation is { } validation) {
+                    @foreach (var issue in validation.Issues) { <button class="issue" disabled="@(!SameDocument(validation.Guard, model.Document))" @onclick="() => RevealIssue(issue)">@issue.Severity · @issue.Message</button> }
+                }
+                break;
+            case "simulation":
+                <label>@T("Sample") <select aria-label="@T("Sample")" value="@(Sample ?? "pool")" @onchange="ChangeSample">
+                    @foreach (var pair in SampleNames) { <option value="@pair.Key">@T(pair.Value)</option> }
+                </select></label>
+                goto case "information";
+            case "information":
+                <p>@SelectionInformation</p>
+                <button @onclick="InspectSelection">@T("Properties")</button>
+                <button @onclick="model.OpenSelectionActions">@T("Context actions")</button>
+                <p role="status">@model.Application.Result @model.Application.Error</p>
+                @if (model.Application.CanSaveNote)
+                { <label>@T("Application note") <textarea maxlength="4096" @bind="model.Application.Note"></textarea></label><button @onclick="SaveApplicationNote">@T("Save note")</button> }
+                @if (Mode == DemoWorkspaceMode.Simulation)
+                {
+                    <h3>@T("Annotations")</h3>
+                    <label>@T("Text") <input @bind="_annotationText" maxlength="256" /></label>
+                    <select aria-label="@T("Annotations")" @bind="_annotationKind"><option value="text">@T("Text")</option><option value="mixed">SVG + @T("Text")</option><option value="svg">SVG</option></select>
+                    <button disabled="@(!HasSelectedBody || _artifactBusy)" @onclick="() => ChangeSelectedAnnotation(false)">@T("Add or update")</button>
+                    <button disabled="@(!HasSelectedBody || _artifactBusy)" @onclick="() => ChangeSelectedAnnotation(true)">@T("Remove selected")</button>
+                    <button @onclick="ClearAnnotations">@T("Clear annotations")</button>
+                }
+                break;
+            case "maintenance":
+                <label>Fixture <select @bind="_template">@foreach (var item in _templates) { <option value="@item.TemplateId">@item.DisplayName</option> }</select></label>
+                <button @onclick="Create">Create / replace</button><button @onclick="model.Close">Close document</button>
+                <button @onclick="() => _compact = !_compact">Toggle matched canvas size</button>
+                <button @onclick="ToggleMount">@(_mounted ? "Unmount canvas" : "Remount canvas")</button>
+                <button @onclick="CancelInteraction">Cancel tool</button>
+                <label>Engine zoom <select aria-label="Engine zoom" value="@ZoomLabel" @onchange="SetTestZoom">
+                    <option value="">Zoom preset</option><option value="50%">50%</option><option value="100%">100%</option><option value="200%">200%</option>
+                </select></label>
+                @if (_lastPlacement.Length > 0) { <p>@_lastPlacement</p> }
+                <button @onclick="model.OpenSelectionActions">Selection / Smart actions</button><button @onclick="model.OpenBackgroundActions">Diagram actions</button>
+                <button @onclick="() => model.Application.ChangePolicy()">Change application policy</button>
+                <label><input type="checkbox" @bind="_delayApplication" /> Delay application response (3 seconds)</label>
+                <label><input type="checkbox" @bind="_failApplication" /> Simulate application service failure</label>
+                <button @onclick="CancelApplication">Cancel application work</button>
+                <label>Annotation text <input @bind="_annotationText" /></label><button @onclick="ReplaceAnnotations">Show text and SVG annotations</button><button @onclick="ClearAnnotations">Clear annotations</button>
+                @if (model.State.SurfaceInfo.Value is { HasValue: true } surface)
+                {
+                    <p>Canvas @surface.Value.CssSize.Width × @surface.Value.CssSize.Height CSS px · DPR @surface.Value.DevicePixelRatio · origin (@surface.Value.ClientOrigin.X, @surface.Value.ClientOrigin.Y)</p>
+                }
+                <p>@model.State.Access · @model.State.Lifecycle · @model.State.Runtime / @model.State.Surface · Revision: @model.Document?.Revision · Selected: @(model.State.Selection.Value.HasValue ? model.State.Selection.Value.Value.Owners.Length : 0)</p>
+
+<details class="measurements"><summary>Reference measurements</summary>
+            <button disabled="@_measuring" @onclick="Measure">Measure 30 context/property queries</button>
+            <button disabled="@_measuring" @onclick='() => MeasureSurface("viewport")'>Measure 30 viewport operations</button>
+            <button disabled="@_measuring" @onclick='() => MeasureSurface("replacement")'>Measure 20 replacements</button>
+            <button disabled="@_measuring" @onclick='() => MeasureSurface("attachment")'>Measure 20 attachments</button>
+            <button disabled="@_measuring" @onclick='() => MeasureArtifact("svg")'>Measure 20 SVG captures</button>
+            <button disabled="@_measuring" @onclick='() => MeasureArtifact("png")'>Measure 20 PNG captures</button>
+            <button disabled="@_measuring" @onclick='() => MeasureArtifact("publication")'>Measure 20 publications</button>
+            <button disabled="@_measuring" @onclick="MeasureAnnotations">Measure 30 annotation replacements</button>
+            <pre>@_measurements</pre></details>
+                break;
+        }
+        @if (_conversion.Length != 0) { <details><summary>@T("Interchange diagnostics")</summary><pre>@_conversion</pre></details> }
+    </section>;
+
+    private RenderFragment SettingsForm(GridSettingsDraft draft) => @<div class="scrim">
+        <section @ref="_settingsElement" class="dialog grid-settings" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="settings-title"
+                 @onkeydown='e => e.Key == "Escape" ? CloseSettings() : Task.CompletedTask' @onkeydown:stopPropagation>
+            <h2 id="settings-title">@T("Settings")</h2>
+            <fieldset disabled="@draft.Applying">
+                <legend>@T("Grid")</legend>
+                <label><span>@T("Show grid")</span><input type="checkbox" @bind="draft.ShowGrid" />
+                    <span class="grid-toggle-state" aria-hidden="true">@T(draft.ShowGrid ? "ON" : "OFF")</span>
+                </label>
+                <label><span>@T("Snap to grid")</span><input type="checkbox" @bind="draft.SnapToGrid" />
+                    <span class="grid-toggle-state" aria-hidden="true">@T(draft.SnapToGrid ? "ON" : "OFF")</span>
+                </label>
+                <label><span>@T("Grid Point Distance")</span><input type="number" step="any" @bind="draft.Distance" @bind:event="oninput"
+                    aria-invalid="@(draft.PointDistance is null ? "true" : "false")" aria-describedby="grid-spacing-hint" /></label>
+                <small id="grid-spacing-hint">@T("Spacing in diagram units. Existing elements keep their positions.")</small>
+            </fieldset>
+            @if (draft.PointDistance is null) { <p role="alert">@T("Enter a finite number greater than zero.")</p> }
+            else if (draft.ApplyFailed) { <p role="alert">@T("Grid settings could not be applied. Reopen Settings and try again.")</p> }
+            <div class="dialog-actions">
+                <button type="button" disabled="@draft.Applying" @onclick="CloseSettings">@T("Cancel")</button>
+                <button type="button" disabled="@(draft.Applying || draft.PointDistance is null)" @onclick="() => ApplySettings(draft)">@T("Apply")</button>
+            </div>
+        </section>
+    </div>;
+
+    private RenderFragment DocumentForm(EditorModel model, EditorDraft draft) => @<section @key="draft" @ref="_draftElement"
+        class="dialog document-properties" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="property-form-title"
+        @onkeydown='e => e.Key == "Escape" && !_applyingDocument ? CloseDraft() : Task.CompletedTask' @onkeydown:stopPropagation>
+        @{
+            var stale = !SameDocument(draft.Sheet.Guard, model.Document);
+            var schemeField = draft.Sheet.Fields.Single(f => f.Id == BpmnAppearanceSettings.SchemeKey);
+            var canEdit = draft.Sheet.Edit is not null;
+        }
+        <header><h2 id="property-form-title">@T("View and model properties")</h2>
+            <button type="button" class="properties-close" disabled="@_applyingDocument" aria-label="@T("Close")" @onclick="CloseDraft">×</button>
+        </header>
+        <div class="properties-body">
+            <fieldset disabled="@(_applyingDocument || stale)">
+                <legend>@T("Element colours")</legend>
+                <div class="scheme-controls">
+                    @ColourScheme("document-colour-scheme", draft.Values, schemeField.ReadOnly || !canEdit)
+                    <button type="button" data-autofocus="@(ReferenceEquals(draft, _returnToColoursButton) ? "" : null)" @onclick="() => OpenColours(draft)">@T("Edit Colours")</button>
+                </div>
+            </fieldset>
+            <fieldset disabled="@(_applyingDocument || stale)">
+                <legend>@T("Profiles")</legend>
+                @foreach (var profile in _profiles)
+                {
+                    var id = profile.Id;
+                    <section class="profile-card" @key="id">
+                        <h3>@T(profile.DisplayName)</h3>
+                        <label><input type="checkbox" disabled="@(!canEdit)" @bind="_availability[id]" /> @T("Available in model")</label>
+                        <label><input type="checkbox" disabled="@(!_availability[id] || _initialChoices is null)" checked="@(_availability[id] && _visibility[id])"
+                                      @onchange="e => _visibility[id] = e.Value is true" /> @T("Visible in view")</label>
+                    </section>
+                }
+            </fieldset>
+            @if (stale) { <p role="alert">@T("The document changed. Close and inspect again.")</p> }
+            else if (model.Status is not ("Succeeded" or "Ready" or "NoChange")) { <p role="alert">@T(model.Status)</p> }
+        </div>
+        <div class="dialog-actions">
+            <button type="button" disabled="@_applyingDocument" @onclick="CloseDraft">@T("Cancel")</button>
+            <button type="button" class="primary" disabled="@(stale || _applyingDocument || !canEdit && _initialChoices is null)" @onclick="ApplyDocumentForm">@T("Apply")</button>
+        </div>
+    </section>;
+
+    private RenderFragment ColourScheme(string id, Dictionary<string, string> values, bool disabled) => @<label class="scheme-field" for="@id">
+        @T("Colour scheme")
+        <select id="@id" disabled="@disabled" @bind="values[BpmnAppearanceSettings.SchemeKey]">
+            @foreach (var scheme in BpmnAppearanceSettings.Schemes)
+            {
+                <option value="@scheme">@T(scheme == BpmnAppearanceSettings.White ? "White" : "Mixed")</option>
+            }
+        </select>
+    </label>;
+
+    private RenderFragment ColourForm(EditorModel model, ColourDraft colours) => @<section @key="colours" @ref="_draftElement"
+        class="dialog colour-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="colour-form-title"
+        @onkeydown='e => { if (e.Key == "Escape") CloseColours(colours); }' @onkeydown:stopPropagation>
+        @{
+            var stale = !SameDocument(colours.Parent.Sheet.Guard, model.Document);
+            var canEdit = colours.Parent.Sheet.Edit is not null && !colours.Parent.Sheet.Fields.Single(f => f.Id == BpmnAppearanceSettings.SchemeKey).ReadOnly;
+            var disabled = stale || !canEdit || _validatingColours;
+        }
+        <header><h2 id="colour-form-title">@T("Edit Colours")</h2>
+            <button type="button" class="properties-close" disabled="@_validatingColours" aria-label="@T("Close")" @onclick="() => CloseColours(colours)">×</button>
+        </header>
+        <div class="properties-body">
+            @if (canEdit) { <p class="colour-hint">@T("Changes are saved only when you Apply Document Properties.")</p> }
+            <fieldset>
+                <legend>@T("Element colours")</legend>
+                <div class="scheme-controls presets">
+                    @ColourScheme("preview-colour-scheme", colours.Values, disabled)
+                    <button type="button" disabled="@disabled" @onclick="() => RestoreColours(colours)">@T("Restore preset defaults")</button>
+                </div>
+                @foreach (var family in BpmnAppearanceSettings.Families)
+                {
+                    var familyLabel = T(ColourFamilyLabel(family));
+                    var preset = BpmnAppearanceSettings.Preset(colours.Scheme, family);
+                    <section class="colour-family" @key="(colours.Scheme, family)">
+                        <div>
+                            <h3>@familyLabel</h3>
+                            @foreach (var channel in BpmnAppearanceSettings.Channels)
+                            {
+                                var key = BpmnAppearanceSettings.Key(colours.Scheme, family, channel);
+                                var control = "colour-" + family + "-" + channel;
+                                var label = T(channel == "background" ? "Background" : channel == "border" ? "Border" : "Text");
+                                var value = colours.Values[key];
+                                var fallback = PresetColour(preset, channel);
+                                <div class="colour-channel">
+                                    <label for="@control">@label</label>
+                                    <input type="color" aria-label="@($"{familyLabel} {label}")" disabled="@disabled"
+                                           value="@(BpmnAppearanceSettings.IsColour(value) ? value : fallback ?? "#ffffff")"
+                                           @oninput='e => SetColourValue(colours, key, e.Value?.ToString() ?? "")' />
+                                    <input type="text" id="@control" maxlength="7" disabled="@disabled" spellcheck="false"
+                                           aria-label="@($"{familyLabel} {label} #RRGGBB")" aria-invalid="@(value.Length > 0 && !BpmnAppearanceSettings.IsColour(value) ? "true" : "false")"
+                                           placeholder="@(fallback ?? T("Default — no fill"))" value="@value"
+                                           @oninput='e => SetColourValue(colours, key, e.Value?.ToString() ?? "")' />
+                                </div>
+                            }
+                            @if (preset.Background is null)
+                            {
+                                <button type="button" disabled="@disabled" @onclick='() => SetColourValue(colours, BpmnAppearanceSettings.Key(colours.Scheme, family, "background"), "")'>@T("Default — no fill")</button>
+                            }
+                        </div>
+                        @ColourPreview(colours, family, familyLabel)
+                    </section>
+                }
+            </fieldset>
+        </div>
+        @if (stale) { <p role="alert">@T("The document changed. Close and inspect again.")</p> }
+        else if (colours.Error is { } error) { <p role="alert">@error</p> }
+        <div class="dialog-actions">
+            <button type="button" disabled="@_validatingColours" @onclick="() => CloseColours(colours)">@T(canEdit ? "Cancel" : "Close")</button>
+            @if (canEdit) { <button type="button" class="primary" disabled="@disabled" @onclick="() => UseColours(colours)">@T("Use Colours")</button> }
+        </div>
+    </section>;
+
+    private RenderFragment ColourPreview(ColourDraft colours, string family, string label) => @<div class="colour-preview" role="img" aria-label="@($"{T("Live preview")} · {label}")">
+        @{
+            var shape = BpmnAppearanceSettings.PreviewShape(family);
+            var fill = PreviewColour(colours, family, "background");
+            var border = PreviewColour(colours, family, "border");
+            var text = PreviewColour(colours, family, "text");
+        }
+        <svg viewBox="0 0 250 145" aria-hidden="true" focusable="false">
+            @switch (shape)
+            {
+                case BpmnAppearancePreviewShape.Header:
+                    <g><rect x="18" y="12" width="214" height="120" fill="#f8fafc" stroke="#64748b" />
+                        <rect x="18" y="12" width="42" height="120" fill="@fill" stroke="@border" stroke-width="1.5" />
+                        <text x="-72" y="43" transform="rotate(-90)" text-anchor="middle" fill="@text" font-size="12">@label</text>
+                        <path d="M82 55h120v36H82z" fill="#fff" stroke="#94a3b8" /></g>
+                    break;
+                case BpmnAppearancePreviewShape.Diamond:
+                    <g><path d="M125 12 187 72 125 132 63 72Z" fill="@fill" stroke="@border" stroke-width="2" />
+                        <text x="125" y="79" text-anchor="middle" fill="@text" font-size="22">×</text></g>
+                    break;
+                case BpmnAppearancePreviewShape.RoundedRectangle:
+                    <g><rect x="25" y="35" width="200" height="75" rx="12" fill="@fill" stroke="@border" stroke-width="2" />
+                        <text x="125" y="78" text-anchor="middle" fill="@text" font-size="15">@label</text></g>
+                    break;
+                default:
+                    <g><circle cx="125" cy="55" r="35" fill="@fill" stroke="@border" stroke-width="@(shape == BpmnAppearancePreviewShape.ThickCircle ? 4 : 2)" />
+                        <text x="125" y="120" text-anchor="middle" fill="@text" font-size="15">@label</text></g>
+                    break;
+            }
+        </svg>
+        <span>@T("Live preview")</span>
+    </div>;
+
+    private RenderFragment PropertyForm(EditorModel model, EditorDraft draft) => @<div class="scrim"><section @ref="_draftElement" tabindex="-1" class="dialog property-dialog @(draft.IsLabelEdit ? "label-editor" : draft.Sheet.Target is PropertyTarget.Document ? null : "element-properties")" role="dialog" aria-modal="true" aria-labelledby="property-form-title" @onkeydown="DraftKeyDown" @onkeydown:stopPropagation>
+        <header><h2 id="property-form-title">@T(draft.IsLabelEdit ? "Edit label" : draft.Sheet.Target is PropertyTarget.Document ? "Publication" : "Properties")@if (!draft.IsLabelEdit && draft.OriginalName is { Length: > 0 } name) { <span> · @name</span> }</h2><button aria-label="@T("Close")" @onclick="CloseDraft">×</button></header>
+        @if (!SameDocument(draft.Sheet.Guard, model.Document)) { <p role="alert">@T("The document changed. Close and inspect again.")</p> }
+        @if (draft.Sheet.Target is PropertyTarget.Document)
+        {
+            <fieldset><legend>@T("Publication")</legend>
+                @foreach (var field in draft.Sheet.Fields.Where(f => f.Id.StartsWith("publication:", StringComparison.Ordinal))) { @Field(draft, field) }
+            </fieldset>
+        }
+        else
+        {
+            @if (draft.IsLabelEdit)
+            {
+                @if (draft.Sheet.Fields.FirstOrDefault(f => f.Id == "name") is { } label) { @Field(draft, label) }
+                else { <p>@T("This element has no editable label.")</p> }
+            }
+            else
+            {
+                var data = draft.Sheet.Fields.Where(f => DataFields.Contains(f.Id)).OrderBy(f => Array.IndexOf(DataFields, f.Id)).ToArray();
+                var parameters = draft.Sheet.Fields.Where(f => !DataFields.Contains(f.Id) && !BoundsFields.Contains(f.Id)).ToArray();
+                var bounds = draft.Sheet.Fields.Where(f => BoundsFields.Contains(f.Id)).ToArray();
+                @if (data.Length > 0) {
+                    <fieldset><legend>@T("Data")</legend><div class="property-grid">
+                        @foreach (var field in data) { @Field(draft, field) }
+                    </div></fieldset>
+                }
+                @if (parameters.Length > 0 || draft.OriginalType is not null || !draft.Sheet.AllowedTypes.IsEmpty) {
+                    <fieldset><legend>@T("Parameters")</legend>
+                        @if (!draft.Sheet.AllowedTypes.IsEmpty) {
+                            <label>@T("Type") <select disabled="@(draft.Sheet.Edit is null)" @bind="draft.SelectedType">
+                                @foreach (var type in draft.Sheet.AllowedTypes) { <option value="@type.Value">@T(BpmnElementTypeSwitching.GetDisplayName(type))</option> }
+                            </select></label>
+                        } else if (draft.OriginalType is { } originalType) {
+                            <label>@T("Type") <input readonly value="@T(TypeLabel(originalType))" /></label>
+                        }
+                        @foreach (var field in parameters) { @Field(draft, field) }
+                    </fieldset>
+                }
+                @if (bounds.Length > 0) {
+                    <details class="property-bounds"><summary>@T("Position and size")</summary><div class="property-grid">
+                        @foreach (var field in bounds) { @Field(draft, field) }
+                    </div></details>
+                }
+            }
+        }
+        @if (draft.Error is not null || !string.IsNullOrEmpty(model.Status) && model.Status != "Succeeded" && model.Status != "Ready") { <p role="alert">@T(draft.Error ?? model.Status)</p> }
+        <div class="dialog-actions"><button @onclick="CloseDraft">@T(ReadOnly ? "Close" : "Cancel")</button>
+            @if (draft.Sheet.Target is not PropertyTarget.Document && draft.Sheet.Edit is not null &&
+                (!draft.IsLabelEdit || draft.Sheet.Fields.Any(f => f.Id == "name" && !f.ReadOnly))) {
+                <button class="primary" disabled="@(!SameDocument(draft.Sheet.Guard, model.Document))" @onclick="() => ApplyElementForm(draft)">@T("Apply")</button>
+            }
+            else if (ReferenceEquals(draft, _publicationDraft) && draft.Sheet.Edit is not null)
+            {
+                <button class="primary" disabled="@(!SameDocument(draft.Sheet.Guard, model.Document))"
+                        @onclick='() => ApplyGroup(draft.Sheet.SupportedPatchGroups.Single(g => g.Id == "publication"), false)'>@T("Apply")</button>
+            }
+        </div>
+    </section></div>;
+
+    private static readonly string[] DataFields = ["code", "element-number", "name", "description"];
+    private static readonly string[] BoundsFields = ["visual:x", "visual:y", "visual:width", "visual:height"];
+    private RenderFragment Field(EditorDraft draft, PropertyField field) => @<label data-field="@field.Id">@T(field.Label) @(field.IsMixed ? T("(mixed)") : "")
+        @if (field.Kind == PropertyValueKind.Boolean || !field.AllowedValues.IsEmpty) {
+            <select disabled="@(field.ReadOnly || draft.Sheet.Edit is null)" title="@field.ReadOnlyReason" @bind="draft.Values[field.Id]">
+                @if (field.Kind == PropertyValueKind.Boolean) { <option value="true">@T("Yes")</option><option value="false">@T("No")</option> }
+                else { @foreach (var allowed in field.AllowedValues) { <option value="@EditorDraft.Format(allowed)">@T(EditorDraft.Format(allowed))</option> } }
+            </select>
+        } else if (field.Id is "description" or "publication:description") {
+            <textarea rows="6" disabled="@(field.ReadOnly || draft.Sheet.Edit is null)" maxlength="@field.MaximumLength"
+                @bind="draft.Values[field.Id]" @bind:event="oninput"></textarea>
+        } else {
+            <input data-autofocus="@(draft.IsLabelEdit ? "" : null)" type="@(field.Kind is PropertyValueKind.Number or PropertyValueKind.Integer ? "number" : "text")"
+                step="@(field.Kind == PropertyValueKind.Number ? "any" : null)" min="@field.Minimum" max="@field.Maximum" maxlength="@field.MaximumLength"
+                disabled="@(field.ReadOnly || draft.Sheet.Edit is null)" title="@field.ReadOnlyReason" value="@draft.Values[field.Id]" @oninput='e => draft.Values[field.Id] = e.Value?.ToString() ?? ""' />
+        }
+    </label>;
+}

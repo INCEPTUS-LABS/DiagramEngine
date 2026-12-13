@@ -262,8 +262,8 @@ public sealed partial class Canvas2DSceneBuilder
                     manualOverride!,
                     persistentAppearance);
                 items.Add(manualItem);
-                if (label.NodeInteractionPolicy ==
-                    NodeLabelInteractionPolicy.MoveAndResize &&
+                if (label.NodeInteractionPolicy !=
+                    NodeLabelInteractionPolicy.Fixed &&
                     label.Source.VisualStateId is not null)
                 {
                     items.Add(CreateNodeLabelInteractionBox(
@@ -284,8 +284,8 @@ public sealed partial class Canvas2DSceneBuilder
                     ownerNode,
                     persistentAppearance);
                 items.Add(outsideItem);
-                if (label.NodeInteractionPolicy ==
-                    NodeLabelInteractionPolicy.MoveAndResize &&
+                if (label.NodeInteractionPolicy !=
+                    NodeLabelInteractionPolicy.Fixed &&
                     label.Source.VisualStateId is not null)
                 {
                     items.Add(CreateNodeLabelInteractionBox(
@@ -313,7 +313,7 @@ public sealed partial class Canvas2DSceneBuilder
             }
 
             var nodeInteractionCapable = isNodeLabel &&
-                label.NodeInteractionPolicy == NodeLabelInteractionPolicy.MoveAndResize &&
+                label.NodeInteractionPolicy != NodeLabelInteractionPolicy.Fixed &&
                 label.Source.VisualStateId is not null;
             var labelItem = new Canvas2DSceneItem(
                 Canvas2DSceneObjectIdentity.ForProjected(label.Id, "label"),
@@ -917,7 +917,7 @@ public sealed partial class Canvas2DSceneBuilder
         }
     }
 
-    private static bool IsCanonicalConnector(Canvas2DSceneItem item) =>
+    internal static bool IsCanonicalConnector(Canvas2DSceneItem item) =>
         item.Layer == Canvas2DSceneLayer.Connector &&
         item.Geometry.Kind == Canvas2DSceneGeometryKind.Path &&
         item.Metadata.ContainsKey(Canvas2DConnectorPathMetadata.LogicalPathPointCount);
@@ -1415,14 +1415,14 @@ public sealed partial class Canvas2DSceneBuilder
                 documentAnchor),
             clip: bounds,
             style: resolvedStyle ?? NodeLabelStyle,
-            hitTestPolicy: label.NodeInteractionPolicy ==
-                NodeLabelInteractionPolicy.MoveAndResize &&
+            hitTestPolicy: label.NodeInteractionPolicy !=
+                NodeLabelInteractionPolicy.Fixed &&
                 label.Source.VisualStateId is not null
                     ? Canvas2DHitTestPolicy.None
                     : new Canvas2DHitTestPolicy(Canvas2DHitTestMode.Bounds),
             persistentAppearance: persistentAppearance,
-            metadata: label.NodeInteractionPolicy ==
-                NodeLabelInteractionPolicy.MoveAndResize &&
+            metadata: label.NodeInteractionPolicy !=
+                NodeLabelInteractionPolicy.Fixed &&
                 label.Source.VisualStateId is not null
                     ? null
                     : Canvas2DResizeGestureMetadata.MoveAndResizeCapability,
@@ -1469,14 +1469,14 @@ public sealed partial class Canvas2DSceneBuilder
                 center),
             clip: bounds,
             style: resolvedStyle ?? NodeLabelStyle,
-            hitTestPolicy: label.NodeInteractionPolicy ==
-                NodeLabelInteractionPolicy.MoveAndResize &&
+            hitTestPolicy: label.NodeInteractionPolicy !=
+                NodeLabelInteractionPolicy.Fixed &&
                 label.Source.VisualStateId is not null
                     ? Canvas2DHitTestPolicy.None
                     : new Canvas2DHitTestPolicy(Canvas2DHitTestMode.Bounds),
             persistentAppearance: persistentAppearance,
-            metadata: label.NodeInteractionPolicy ==
-                NodeLabelInteractionPolicy.MoveAndResize &&
+            metadata: label.NodeInteractionPolicy !=
+                NodeLabelInteractionPolicy.Fixed &&
                 label.Source.VisualStateId is not null
                     ? null
                     : Canvas2DResizeGestureMetadata.MoveAndResizeCapability,

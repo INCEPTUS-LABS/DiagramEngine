@@ -222,7 +222,7 @@ public sealed class PhaseFLayoutArchitectureTests
     {
         string[] forbiddenAssemblyPrefixes =
         [
-            "Inceptus.DiagramEngine.Blazor",
+            "Inceptus.DiagramEngine.Demo",
             "Inceptus.DiagramEngine.Bpmn",
             "Inceptus.DiagramEngine.Canvas2D",
             "Microsoft.AspNetCore.Components",
@@ -258,7 +258,7 @@ public sealed class PhaseFLayoutArchitectureTests
             namespaceName.StartsWith("Inceptus.DiagramEngine.Runtime", StringComparison.Ordinal) ||
             namespaceName.StartsWith("Inceptus.DiagramEngine.Canvas2D", StringComparison.Ordinal) ||
             namespaceName.StartsWith("Inceptus.DiagramEngine.Bpmn", StringComparison.Ordinal) ||
-            namespaceName.StartsWith("Inceptus.DiagramEngine.Blazor", StringComparison.Ordinal) ||
+            namespaceName.StartsWith("Inceptus.DiagramEngine.Demo", StringComparison.Ordinal) ||
             namespaceName.StartsWith("Microsoft.AspNetCore.Components", StringComparison.Ordinal) ||
             namespaceName.StartsWith("Microsoft.JSInterop", StringComparison.Ordinal) ||
             namespaceName.StartsWith("System.Runtime.InteropServices.JavaScript", StringComparison.Ordinal) ||

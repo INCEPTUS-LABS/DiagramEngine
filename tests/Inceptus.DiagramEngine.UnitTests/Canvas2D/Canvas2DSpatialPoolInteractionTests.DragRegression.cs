@@ -1,4 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -383,13 +384,11 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
 
         internal static async Task<Fixture> CreateDragRegressionAsync()
         {
-            var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+            var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
             var document = Assert.IsType<Document>(DocumentFactory.CreateEmpty(
                 new DocumentId("n101:drag-regression:document")).Document);
-            var (renderer, _) = await EditingSessionTestHarness.CreateInitializedRendererAsync();
-            var attached = await EditingSession.AttachAsync(document, renderer, composition.Configuration);
-            var fixture = new Fixture(Assert.IsType<EditingSession>(attached.Session), composition);
-            Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
+            var hosted = await PublicBpmnSessionFixture.CreateAsync(document.CaptureSnapshot());
+            var fixture = new Fixture(hosted, composition);
             await fixture.ExecuteAsync(state => new SetModelProfileAvailabilityCommand(
                 state.DocumentId, state.DocumentRevision,
                 [new ModelProfileAvailabilityChange(OrganizationalModelProfile.Id, true)]));
@@ -409,7 +408,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
             await fixture.ExecuteAsync(state => new CreateOrganizationalPoolCommand(
                 state.DocumentId, state.DocumentRevision, PoolB, state.ActiveScopeId,
                 OrganizationalPoolCreationMode.Empty, "B"));
-            await BpmnModelerTestComposition.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
+            await NativeBpmnTestPipeline.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
                 () => fixture.Document, PoolA, PoolB);
             await fixture.PrepareInteractionCapacitiesAsync();
             foreach (var visualId in RegionNodes.Skip(2).Take(2))

@@ -1,3 +1,4 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -97,8 +98,8 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
             var before = fixture.Document;
             var state = fixture.State;
             var result = await PlaceInRegionAsync(fixture, poolId, type, point);
-            Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
-            var id = Assert.IsType<VisualStateId>(result.CreatedVisualStateId);
+            Assert.True(result.Commit.HasValue, Diagnostics(result.Diagnostics));
+            var id = Assert.IsType<VisualStateId>(Assert.Single(fixture.State.EditorState.Selection));
             var visual = fixture.Visual(id);
             Assert.Equal(point - new VectorD(visual.Size.Width / 2d, visual.Size.Height / 2d), visual.Position);
             Assert.Equal(poolId, fixture.Document.SemanticModel.ProfileAssignments.SingleOrDefault(
@@ -155,9 +156,9 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         var context = await fixture.Controller.PointerContextMenuAsync(fixture.Css(headerPoint));
         Assert.Null(context.TargetId);
         Assert.Null(context.TargetOrigin?.SemanticElementId);
-        fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:task"));
-        var rejected = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session, fixture.Css(headerPoint));
-        Assert.False(rejected.IsCommitted);
+        fixture.PlacementItem = new ToolboxItemId("bpmn:toolbox:task");
+        var rejected = await fixture.PlaceAsync(fixture.Css(headerPoint));
+        Assert.False(rejected.Commit.HasValue);
         Assert.Same(before, fixture.Document);
         Assert.Equal(stateBefore.HistoryStatus, fixture.State.HistoryStatus);
         Assert.Equal(stateBefore.DocumentRevision, fixture.State.DocumentRevision);
@@ -184,9 +185,9 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         await SetOrganizationalGraphicsAsync(fixture, false);
         var region = Destination(fixture, Fixture.PoolA);
         var center = Center(region.Bounds);
-        fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:task"));
-        var placement = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session, fixture.Css(center));
-        Assert.False(placement.IsCommitted);
+        fixture.PlacementItem = new ToolboxItemId("bpmn:toolbox:task");
+        var placement = await fixture.PlaceAsync(fixture.Css(center));
+        Assert.False(placement.Commit.HasValue);
         var move = await TryMoveToRegionAsync(fixture, Fixture.RegionNodes[2], Fixture.PoolA, region.MapSceneToLocal(center));
         Assert.NotEqual(Canvas2DInteractionStatus.Committed, move.Status);
         Assert.Contains(move.Diagnostics, diagnostic => diagnostic.Message.Contains("collapsed", StringComparison.OrdinalIgnoreCase));

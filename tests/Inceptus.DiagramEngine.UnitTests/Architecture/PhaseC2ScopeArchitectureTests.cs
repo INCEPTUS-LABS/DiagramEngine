@@ -47,7 +47,7 @@ public sealed class PhaseC2ScopeArchitectureTests
             "Inceptus.DiagramEngine.Runtime",
             "Inceptus.DiagramEngine.Bpmn",
             "Inceptus.DiagramEngine.Canvas2D",
-            "Inceptus.DiagramEngine.Blazor",
+            "Inceptus.DiagramEngine.Demo",
             "Microsoft.AspNetCore.Components",
             "Microsoft.JSInterop",
             "System.Runtime.InteropServices.JavaScript",

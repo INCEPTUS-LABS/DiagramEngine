@@ -49,6 +49,7 @@ public sealed class UpdateNodeLabelVisualOverrideHistoryTests
     public async Task BuiltInHistoryRestoresAutomaticAndExactManualState()
     {
         var document = CreateDocument(visualOverride: null);
+        var original = Assert.Single(document.CaptureSnapshot().VisualModel.VisualStates);
         var history = new HistoryManager(document);
         var processor = new CommandProcessor();
 
@@ -61,16 +62,22 @@ public sealed class UpdateNodeLabelVisualOverrideHistoryTests
         Assert.True(updated.IsCommitted);
         Assert.Equal(new DocumentRevision(1), document.Revision);
         AssertOverride(document, Manual, isExplicit: true);
+        var moved = Assert.Single(document.CaptureSnapshot().VisualModel.VisualStates);
+        Assert.Equal(original.Position, moved.Position);
+        Assert.Equal(original.Size, moved.Size);
+        Assert.Equal(original.ConnectorAnchors.ToArray(), moved.ConnectorAnchors.ToArray());
         Assert.Equal(new HistoryStatus(1, true, false), history.CaptureStatus());
 
         Assert.True((await history.UndoAsync(processor)).IsCommitted);
         Assert.Equal(new DocumentRevision(2), document.Revision);
         AssertOverride(document, expected: null, isExplicit: false);
+        Assert.Equal(original, Assert.Single(document.CaptureSnapshot().VisualModel.VisualStates));
         Assert.Equal(new HistoryStatus(1, false, true), history.CaptureStatus());
 
         Assert.True((await history.RedoAsync(processor)).IsCommitted);
         Assert.Equal(new DocumentRevision(3), document.Revision);
         AssertOverride(document, Manual, isExplicit: true);
+        Assert.Equal(moved, Assert.Single(document.CaptureSnapshot().VisualModel.VisualStates));
         Assert.Equal(new HistoryStatus(1, true, false), history.CaptureStatus());
     }
 

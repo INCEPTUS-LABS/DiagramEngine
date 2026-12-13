@@ -3,7 +3,10 @@ param(
     [Parameter(Mandatory)][string]$PackageDirectory,
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$Commit,
-    [switch]$RequireSourceLink
+    [switch]$RequireSourceLink,
+    [switch]$ForLocalDistribution,
+    [string]$LocalQualificationReceipt,
+    [string]$LocalQualificationReceiptSha256
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ReleaseNotes.ps1')
@@ -138,6 +141,13 @@ public static class ReleaseSymbols
         return actual.SequenceEqual(reader.GetBlobBytes(document.Hash));
     }
 
+    public static string[] ResourceNames(byte[] assembly)
+    {
+        using var pe = new PEReader(new MemoryStream(assembly));
+        var reader = pe.GetMetadataReader();
+        return reader.ManifestResources.Select(handle => reader.GetString(reader.GetManifestResource(handle).Name)).ToArray();
+    }
+
     public static byte[] Resource(byte[] assembly, string name)
     {
         using var pe = new PEReader(new MemoryStream(assembly));
@@ -199,18 +209,6 @@ function Read-EntryText($Zip, [string]$Name) {
 function Require([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
 }
-function Read-StringResourceKeys([byte[]]$Bytes) {
-    $reader = [Resources.ResourceReader]::new([IO.MemoryStream]::new($Bytes))
-    try {
-        $keys = @($reader.GetEnumerator() | ForEach-Object {
-            Require ($_.Value -is [string] -and -not [string]::IsNullOrWhiteSpace($_.Value)) "Blank or non-string UI resource: $($_.Key)"
-            $_.Key
-        } | Sort-Object)
-        Require ($keys.Count -gt 0) 'Empty UI resource set.'
-        Require (($keys | Select-Object -Unique).Count -eq $keys.Count) 'Duplicate UI resource keys.'
-        return $keys
-    } finally { $reader.Dispose() }
-}
 $repository = 'https://github.com/INCEPTUS-LABS/DiagramEngine'
 $edges = [ordered]@{
     'Inceptus.DiagramEngine.Contracts' = @()
@@ -218,7 +216,7 @@ $edges = [ordered]@{
     'Inceptus.DiagramEngine.Bpmn' = @('Inceptus.DiagramEngine.Contracts', 'Inceptus.DiagramEngine.Organizational')
     'Inceptus.DiagramEngine.Organizational' = @('Inceptus.DiagramEngine.Contracts')
     'Inceptus.DiagramEngine.Canvas2D' = @('Inceptus.DiagramEngine.Contracts', 'Inceptus.DiagramEngine.Runtime')
-    'Inceptus.DiagramEngine.Bpmn.Blazor' = @('Inceptus.DiagramEngine.Bpmn', 'Inceptus.DiagramEngine.Canvas2D', 'Inceptus.DiagramEngine.Contracts', 'Inceptus.DiagramEngine.Organizational', 'Inceptus.DiagramEngine.Runtime')
+    'Inceptus.DiagramEngine.Blazor' = @('Inceptus.DiagramEngine.Contracts', 'Inceptus.DiagramEngine.Canvas2D')
     'Inceptus.Bpmn.Integration' = @('Inceptus.DiagramEngine.Bpmn', 'Inceptus.DiagramEngine.Canvas2D', 'Inceptus.DiagramEngine.Contracts', 'Inceptus.DiagramEngine.Organizational', 'Inceptus.DiagramEngine.Runtime')
 }
 $family = @($edges.Keys)
@@ -232,20 +230,24 @@ function Assert-PackageInventory([string]$Directory, [string]$ExpectedVersion) {
 function Assert-PackageDependencies([string]$Id, $Metadata, [string]$ExpectedVersion) {
     $groups = @($Metadata.dependencies.group)
     Require ($groups.Count -eq 1 -and $groups[0].targetFramework -ceq 'net10.0') "Framework: $Id"
+    Require ($null -eq $Metadata.dependencies.dependency) "Ungrouped dependencies: $Id"
     $dependencies = @($groups[0].dependency | Where-Object { $null -ne $_ })
-    $external = if ($Id -ceq 'Inceptus.DiagramEngine.Canvas2D') { @('Microsoft.JSInterop') } elseif ($Id -ceq 'Inceptus.DiagramEngine.Bpmn.Blazor') { @('Microsoft.JSInterop', 'Microsoft.AspNetCore.Components.Web', 'Microsoft.Extensions.Localization') } else { @() }
+    $external = if ($Id -ceq 'Inceptus.DiagramEngine.Canvas2D') { @('Microsoft.JSInterop') } elseif ($Id -ceq 'Inceptus.DiagramEngine.Blazor') { @('Microsoft.JSInterop', 'Microsoft.AspNetCore.Components.Web') } else { @() }
     $expectedIds = @($edges[$Id]) + $external
     Require ((@($dependencies.id | Sort-Object) -join ',') -ceq (@($expectedIds | Sort-Object) -join ',')) "Dependency identities: $Id"
     foreach ($dependency in $dependencies) {
-        $range = if ($family -ccontains $dependency.id) {
-            if ($Id -ceq 'Inceptus.DiagramEngine.Canvas2D' -and $dependency.id -ceq 'Inceptus.DiagramEngine.Runtime') { "[$ExpectedVersion]" } else { $ExpectedVersion }
-        } else { '10.0.14' }
+        $range = if ($family -ccontains $dependency.id) { "[$ExpectedVersion]" } else { '10.0.16' }
         Require ($dependency.version -ceq $range) "Dependency range: $Id -> $($dependency.id)"
     }
 }
 function Assert-PackageReleaseNotes([string]$Id, [string]$Actual, [string]$Expected) {
     Require (-not [string]::IsNullOrWhiteSpace($Actual) -and $Actual.Length -le 35000) "Release notes metadata length: $Id"
     Require ($Actual -ceq $Expected) "Cumulative release notes metadata: $Id"
+}
+function Assert-BundledReleaseNotes([string]$Id, $Zip, [byte[]]$Expected) {
+    $notes = Read-EntryBytes $Zip 'RELEASE-NOTES.md'
+    Require ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($notes)) -ceq
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Expected))) "Document bytes: $Id/RELEASE-NOTES.md"
 }
 function Assert-IntegrationResources([byte[]]$Assembly) {
     $resources = @('Bpmn202ImportProfile.xml', 'Bpmn202ImportProfile.xsd', 'Schemas/BPMN20.xsd', 'Schemas/Semantic.xsd', 'Schemas/BPMNDI.xsd', 'Schemas/DC.xsd', 'Schemas/DI.xsd')
@@ -256,6 +258,39 @@ function Assert-IntegrationResources([byte[]]$Assembly) {
         Require ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -ceq [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($expected))) "Embedded Integration resource: $name"
     }
 }
+function Assert-ArtifactSource([string]$ExpectedCommit, [string]$ActualHead, [string[]]$Status, [bool]$Local, [bool]$Public) {
+    Require (-not ($Local -and $Public)) 'LOCAL and PUBLIC inspection modes are mutually exclusive.'
+    Require ($ActualHead -ceq $ExpectedCommit) 'Artifact source HEAD differs from the checkout.'
+    Require (-not ($Local -or $Public) -or $Status.Count -eq 0) 'Distribution requires a clean checkout.'
+}
+function Get-InspectionLocalQualification([string]$Path, [string]$Sha256, [string]$Version, [bool]$Public) {
+    Require (-not $Public) 'PUBLIC inspection does not accept LOCAL qualification inputs.'
+    return Read-LocalQualificationReceipt $Path $Sha256 $Version
+}
+function Assert-LocalQualificationSource($Qualification, [string]$Head) {
+    git merge-base --is-ancestor $Qualification.CorrectedSourceCommit $Head
+    Require ($LASTEXITCODE -eq 0) 'LOCAL source HEAD does not descend from the corrected source base.'
+}
+function Add-LocalQualificationProvenance($Record, $Qualification, [switch]$IncludePredecessor) {
+    if ($null -eq $Qualification) { return }
+    $Record.ReleaseNotesBasis = 'LocalPredecessor'
+    $Record.LocalQualificationReceiptSha256 = $Qualification.Sha256
+    if ($IncludePredecessor) { $Record.LocalPredecessor = $Qualification.Predecessor }
+}
+function Assert-StaticWebAssets([string]$Id, $Zip) {
+    $assets = switch -CaseSensitive ($Id) {
+        'Inceptus.DiagramEngine.Canvas2D' { 'inceptus.canvas2d.js'; 'inceptus.surface.js' }
+        'Inceptus.DiagramEngine.Blazor' { 'inceptus.diagramCanvas.js'; 'fonts/DejaVuSans-2.37.ttf'; 'fonts/DejaVuSans-LICENSE.txt' }
+    }
+    $expected = @($assets | ForEach-Object { "staticwebassets/$_" } | Sort-Object)
+    $actual = @($Zip.Entries.FullName | Where-Object { $_ -clike 'staticwebassets/*' -and -not $_.EndsWith('/') } | Sort-Object)
+    Require (($actual -join ',') -ceq ($expected -join ',')) "Static asset inventory: $Id"
+    foreach ($asset in $assets) {
+        $bytes = Read-EntryBytes $Zip "staticwebassets/$asset"
+        $source = [IO.File]::ReadAllBytes((Join-Path $PWD "src/$Id/wwwroot/$asset"))
+        Require ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -ceq [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($source))) "Static asset content: $Id/$asset"
+    }
+}
 Require ($Commit -cmatch '^[0-9a-f]{40}$') 'Expected an actual full Git commit.'
 $configuration = [xml][IO.File]::ReadAllText((Join-Path $PWD 'Directory.Build.props'))
 $sourceVersion = $configuration.Project.PropertyGroup.Version
@@ -263,10 +298,21 @@ Require ($Version -ceq $sourceVersion) 'Package version differs from Directory.B
 $baselinePackages = @($configuration.Project.ItemGroup.PublicationBaselinePackage | ForEach-Object {
     [pscustomobject]@{ PackageId = $_.Include; State = $_.State; PublishedVersion = [string]$_.PublishedVersion }
 })
-Assert-PublicationBaseline $Version $baselinePackages
-Require ((git rev-parse HEAD) -ceq $Commit) 'Artifact source HEAD differs from the checkout.'
+$qualification = $null
+if ($PSBoundParameters.ContainsKey('LocalQualificationReceipt') -or $PSBoundParameters.ContainsKey('LocalQualificationReceiptSha256')) {
+    $qualification = Get-InspectionLocalQualification $LocalQualificationReceipt $LocalQualificationReceiptSha256 $Version ([bool]$RequireSourceLink)
+}
+$firstPublic = Get-RecordedPublicFirstVersion $configuration
+if ($null -eq $qualification) { Assert-PublicationBaseline $Version $baselinePackages $firstPublic }
+else { Assert-LocalQualificationOfficialBaseline $baselinePackages }
+$firstPublicPatch = $null -eq $qualification -and $Version -ceq '2.0.1' -and $firstPublic -eq [version]'2.0.1'
+$actualHead = git rev-parse HEAD
+Require ($LASTEXITCODE -eq 0) 'Could not resolve source HEAD.'
 $workingTreeStatus = @(git status --porcelain=v1 --untracked-files=all)
 Require ($LASTEXITCODE -eq 0) 'Could not inspect working-tree state.'
+Assert-ArtifactSource $Commit $actualHead $workingTreeStatus ([bool]$ForLocalDistribution) ([bool]$RequireSourceLink)
+if ($null -ne $qualification) { Assert-LocalQualificationSource $qualification $actualHead }
+$artifactKind = if ($RequireSourceLink) { 'PUBLIC' } elseif ($ForLocalDistribution) { 'LOCAL' } else { 'Preparation' }
 $sourceFiles = @(git -c core.quotepath=false ls-files --cached --others --exclude-standard | Sort-Object -Unique)
 Require ($LASTEXITCODE -eq 0) 'Could not enumerate source inventory.'
 $sourceInventory = @($sourceFiles | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | ForEach-Object {
@@ -274,20 +320,30 @@ $sourceInventory = @($sourceFiles | Where-Object { Test-Path -LiteralPath $_ -Pa
 })
 Assert-PackageInventory $PackageDirectory $Version
 $sourceManifest = Join-Path $PackageDirectory 'source-state.json'
-[ordered]@{ SourceHead = $Commit; WorkingTreeDirty = $workingTreeStatus.Count -gt 0; GitStatus = $workingTreeStatus; Files = $sourceInventory } |
-    ConvertTo-Json -Depth 5 | Set-Content $sourceManifest
+$sourceState = [ordered]@{ ArtifactKind = $artifactKind; SourceHead = $Commit; WorkingTreeDirty = $workingTreeStatus.Count -gt 0; GitStatus = $workingTreeStatus; Files = $sourceInventory }
+if ($firstPublicPatch) {
+    $sourceState.Public2xFirstVersion = $firstPublic.ToString()
+    $sourceState.ReleaseNotesBasis = 'PublicFirst2x'
+}
+Add-LocalQualificationProvenance $sourceState $qualification
+$sourceState | ConvertTo-Json -Depth 5 | Set-Content $sourceManifest
 $sourceManifestHash = (Get-FileHash $sourceManifest -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($RequireSourceLink) {
-    Require ($workingTreeStatus.Count -eq 0) 'Public artifacts require a clean checkout.'
-    Require ((git rev-parse HEAD) -ceq $Commit) 'Artifact commit differs from the public checkout.'
     $trackedSources = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     git -c core.quotepath=false ls-files | ForEach-Object { [void]$trackedSources.Add($_) }
     Require ($LASTEXITCODE -eq 0) 'Could not enumerate committed source files.'
 }
 Assert-PackageInventory $PackageDirectory $Version
+$releaseNotesPath = Join-Path $PWD 'RELEASE-NOTES.md'
+$releaseNotesText = [IO.File]::ReadAllText($releaseNotesPath)
+$releaseNotesBytes = [IO.File]::ReadAllBytes($releaseNotesPath)
 $records = foreach ($id in $family) {
     $baseline = $baselinePackages | Where-Object { $_.PackageId -ceq $id }
-    $expectedReleaseNotes = Get-CumulativeReleaseNotes ([IO.File]::ReadAllText((Join-Path $PWD 'RELEASE-NOTES.md'))) $Version $baseline
+    $expectedReleaseNotes = if ($null -eq $qualification) {
+        Get-CumulativeReleaseNotes $releaseNotesText $Version $baseline $firstPublic
+    } else {
+        Select-ReleaseNotesSections $releaseNotesText ([version]$Version) ([version]$qualification.Predecessor.Version)
+    }
     $archive = Join-Path $PackageDirectory "$id.$Version.nupkg"
     $symbolArchive = Join-Path $PackageDirectory "$id.$Version.snupkg"
     $zip = [IO.Compression.ZipFile]::OpenRead($archive)
@@ -308,7 +364,8 @@ $records = foreach ($id in $family) {
         Require ($metadata.readme -ceq 'README.md') "README metadata: $id"
         Assert-PackageReleaseNotes $id $metadata.releaseNotes $expectedReleaseNotes
         Assert-PackageReleaseNotes "$id symbols" $symbolSpec.package.metadata.releaseNotes $expectedReleaseNotes
-        foreach ($document in @('README.md', 'LICENSE', 'RELEASE-NOTES.md', 'THIRD-PARTY-NOTICES.md')) {
+        Assert-BundledReleaseNotes $id $zip $releaseNotesBytes
+        foreach ($document in @('README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md')) {
             $actual = Read-EntryText $zip $document
             Require ($actual -ceq [IO.File]::ReadAllText((Join-Path $PWD $document))) "Document content: $id/$document"
         }
@@ -320,7 +377,7 @@ $records = foreach ($id in $family) {
         $dll = Read-EntryBytes $zip $dllName
         $pdb = Read-EntryBytes $symbolZip $pdbName
         [ReleaseSymbols]::AssertAssemblyIdentity($dll, $id, $Version)
-        Require ($null -eq $zip.GetEntry($pdbName)) "PDB leaked into primary package: $id"
+        Require (@($zip.Entries.FullName | Where-Object { $_ -match '(?i)\.pdb$' }).Count -eq 0) "PDB leaked into primary package: $id"
         $sourceLinkText = [ReleaseSymbols]::Inspect($pdb, $dll)
         $embeddedSources = [ReleaseSymbols]::EmbeddedSources($pdb)
         $leaks = @($embeddedSources | Where-Object { $_.ForbiddenPaths.Length -gt 0 })
@@ -360,49 +417,33 @@ $records = foreach ($id in $family) {
         }
         $entries = @($zip.Entries.FullName)
         Require (@($entries | Where-Object { $_ -match '(?i)(^|/)(bin|obj|tests|demo|\.git)/|\.csproj$|\.user$|UnitTests|IntegrationTests|Inceptus\.DocumentEngine\.Blazor\.(dll|pdb)' }).Count -eq 0) "Unexpected package content: $id"
-        $expectedAssemblies = @($dllName)
-        if ($id -ceq 'Inceptus.DiagramEngine.Bpmn.Blazor') {
-            $expectedAssemblies += @('pl', 'fr', 'de', 'es') | ForEach-Object { "lib/net10.0/$_/$id.resources.dll" }
-        }
-        $actualAssemblies = @($entries | Where-Object { $_ -match '\.dll$' } | Sort-Object)
-        Require (($actualAssemblies -join ',') -ceq (($expectedAssemblies | Sort-Object) -join ',')) "Unexpected assembly set: $id"
-        $uiResourceKeyCounts = [ordered]@{}
+        $actualAssemblies = @($entries | Where-Object { $_ -match '(?i)\.dll$' })
+        Require ($actualAssemblies.Count -eq 1 -and $actualAssemblies[0] -ceq $dllName) "Unexpected assembly set: $id"
+        Require (@($symbolZip.Entries.FullName | Where-Object { $_ -match '(?i)\.(dll|pdb)$' }).Count -eq 1) "Unexpected symbol assembly set: $id"
+        Require (@($entries | Where-Object {
+            $_ -match '(?i)Bpmn\.Blazor|ModelerStrings|Inceptus\.DiagramEngine\.Demo|\.bundle\.scp\.css$|(?:inceptus\.presentation|inceptus\.documents|editorWorkspace|published-shell)\.js$'
+        }).Count -eq 0) "Retired or application-owned assets: $id"
+        $retiredResources = @([ReleaseSymbols]::ResourceNames($dll) | Where-Object {
+            $_ -match '(?i)ModelerStrings|\.Publishing\.(index\.html|styles\.css)$|published-shell'
+        })
+        Require ($retiredResources.Count -eq 0) "Retired embedded application resources: $id"
+        Assert-StaticWebAssets $id $zip
         if ($id -ceq 'Inceptus.Bpmn.Integration') { Assert-IntegrationResources $dll }
         if ($id -ceq 'Inceptus.DiagramEngine.Canvas2D') {
-            Require ($entries -contains 'staticwebassets/inceptus.canvas2d.js') 'Canvas JavaScript missing.'
-            foreach ($asset in @('index.html', 'inceptus.publish.js', 'styles.css')) {
-                $bytes = [ReleaseSymbols]::Resource($dll, "Inceptus.DiagramEngine.Canvas2D.Publishing.$asset")
-                $expected = [IO.File]::ReadAllBytes((Join-Path $PWD "src/$id/Publishing/Assets/$asset"))
-                Require ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -ceq [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($expected))) "Embedded Publish asset: $asset"
-            }
+            $asset = 'inceptus.publish.js'
+            $bytes = [ReleaseSymbols]::Resource($dll, "Inceptus.DiagramEngine.Canvas2D.Publishing.$asset")
+            $expected = [IO.File]::ReadAllBytes((Join-Path $PWD "src/$id/Publishing/Assets/$asset"))
+            Require ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -ceq [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($expected))) "Embedded Publish asset: $asset"
         }
-        if ($id -ceq 'Inceptus.DiagramEngine.Bpmn.Blazor') {
-            $resourceBase = "$id.Resources.ModelerStrings"
-            $neutralKeys = @(Read-StringResourceKeys ([ReleaseSymbols]::Resource($dll, "$resourceBase.resources")))
-            $uiResourceKeyCounts['en'] = $neutralKeys.Count
-            foreach ($culture in @('pl', 'fr', 'de', 'es')) {
-                $satellite = Read-EntryBytes $zip "lib/net10.0/$culture/$id.resources.dll"
-                $keys = @(Read-StringResourceKeys ([ReleaseSymbols]::Resource($satellite, "$resourceBase.$culture.resources")))
-                Require (($keys -join ',') -ceq ($neutralKeys -join ',')) "UI resource key mismatch: $culture"
-                $uiResourceKeyCounts[$culture] = $keys.Count
-            }
-            Require ($entries -contains 'staticwebassets/inceptus.presentation.js') 'Presentation JavaScript missing.'
-            Require (@($entries | Where-Object { $_ -match '\.bundle\.scp\.css$' }).Count -eq 1) 'Scoped CSS missing.'
-            foreach ($font in @('DejaVuSans-2.37.ttf', 'DejaVuSans-LICENSE.txt')) {
-                $bytes = Read-EntryBytes $zip "staticwebassets/fonts/$font"
-                $expected = [IO.File]::ReadAllBytes((Join-Path $PWD "src/$id/wwwroot/fonts/$font"))
-                Require ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -ceq [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($expected))) "Font/attribution content: $font"
-            }
-        }
-        [ordered]@{
+        $record = [ordered]@{
             PackageId = $id; Version = $Version; Commit = $Commit
-            PreparationOnly = -not [bool]$RequireSourceLink
+            ArtifactKind = $artifactKind
+            PreparationOnly = $artifactKind -ceq 'Preparation'
             WorkingTreeDirty = $workingTreeStatus.Count -gt 0
             SourceStateSha256 = $sourceManifestHash
             RemoteSourceRetrievalVerified = $false
             ReleaseNotesCharacters = $expectedReleaseNotes.Length
             PublicationBaseline = $baseline
-            UIResourceKeyCounts = $uiResourceKeyCounts
             NupkgSha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
             SnupkgSha256 = (Get-FileHash $symbolArchive -Algorithm SHA256).Hash.ToLowerInvariant()
             DllSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($dll)).ToLowerInvariant()
@@ -411,6 +452,12 @@ $records = foreach ($id in $family) {
             EmbeddedSources = @($embeddedSources)
             Dependencies = @($dependencies | ForEach-Object { "$($_.id) $($_.version)" })
         }
+        if ($firstPublicPatch) {
+            $record.Public2xFirstVersion = $firstPublic.ToString()
+            $record.ReleaseNotesBasis = 'PublicFirst2x'
+        }
+        Add-LocalQualificationProvenance $record $qualification -IncludePredecessor
+        $record
     } finally { $zip.Dispose(); $symbolZip.Dispose() }
 }
 $records | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $PackageDirectory 'provenance.json')

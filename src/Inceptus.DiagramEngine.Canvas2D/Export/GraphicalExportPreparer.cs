@@ -1,3 +1,4 @@
+using Inceptus.DiagramEngine.Contracts.Publishing;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Inceptus.DiagramEngine.Canvas2D.Publishing;
@@ -7,7 +8,7 @@ using Inceptus.DiagramEngine.Contracts.Geometry;
 
 namespace Inceptus.DiagramEngine.Canvas2D.Export;
 
-public static partial class GraphicalExportPreparer
+internal static partial class GraphicalExportPreparer
 {
     /// <summary>Consumes exactly the captured presentation; does not traverse scopes or run validation/layout/routing.</summary>
     public static GraphicalExportPreparationResult Prepare(EditingSessionPresentationCapture capture,

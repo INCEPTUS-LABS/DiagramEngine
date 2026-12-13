@@ -1,6 +1,6 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
@@ -197,7 +197,7 @@ public sealed class EditingSessionInspectionIntegrationTests
         Assert.Null(target);
     }
 
-    private static Canvas2DInteractionController Controller(EditingSession session, DocumentCanvasComposition composition) =>
+    private static Canvas2DInteractionController Controller(EditingSession session, NativePipelineFixture composition) =>
         new(session, connectionCreationCatalog: composition.AnchorConnectionCreationCatalog,
             creationIdentityProvider: composition.DocumentCreationIdentityProvider,
             endpointReconnectionCatalog: composition.EndpointReconnectionCatalog,
@@ -208,9 +208,9 @@ public sealed class EditingSessionInspectionIntegrationTests
             (item.Origin.Categories & Canvas2DSceneOriginCategory.EditorState) != 0 &&
             item.HitTestPolicy.Mode != Canvas2DHitTestMode.None);
 
-    private static async Task<(DocumentCanvasComposition Composition, Canvas2DRenderer Renderer)> CreateAsync()
+    private static async Task<(NativePipelineFixture Composition, Canvas2DRenderer Renderer)> CreateAsync()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var original = composition.Document.CaptureSnapshot();
         var semantic = original.SemanticModel;
         var candidate = new DocumentSnapshot(new SemanticModelSnapshot(original.DocumentId, original.Revision,
@@ -225,14 +225,14 @@ public sealed class EditingSessionInspectionIntegrationTests
         var reconstructed = DocumentReconstructor.Reconstruct(candidate, composition.Configuration.ConnectorAnchorPolicyProvider);
         Assert.True(reconstructed.Succeeded);
         var renderer = await CreateRendererAsync();
-        var document = await BpmnModelerTestComposition.PrepareFreshDocumentAsync(
+        var document = await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(
             reconstructed.Document!, composition.Configuration, renderer);
-        return (BpmnModelerTestComposition.WithDocument(composition, document), renderer);
+        return (NativeBpmnTestPipeline.WithDocument(composition, document), renderer);
     }
 
     private static async Task<Canvas2DRenderer> CreateRendererAsync()
     {
-        var renderer = new Canvas2DRenderer(new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+        var renderer = new Canvas2DRenderer(new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(fontResources:
                 [new("org.dejavu.DejaVuSans", "2.37", "DejaVu Sans", "fonts/DejaVuSans-2.37.ttf")],
                 defaultFontFamily: "DejaVu Sans"));

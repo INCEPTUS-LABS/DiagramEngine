@@ -18,21 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Publishing/Assets/index.html"
-                      LogicalName="Inceptus.DiagramEngine.Canvas2D.Publishing.index.html" />
     <EmbeddedResource Include="Publishing/Assets/inceptus.publish.js"
                       LogicalName="Inceptus.DiagramEngine.Canvas2D.Publishing.inceptus.publish.js" />
-    <EmbeddedResource Include="Publishing/Assets/styles.css"
-                      LogicalName="Inceptus.DiagramEngine.Canvas2D.Publishing.styles.css" />
   </ItemGroup>
-  <!-- NuGet pack collects referenced project versions from the assets graph. Only this
-       friend-assembly dependency requires a matching version; retain all other ranges. -->
-  <Target Name="ConstrainRuntimePackageDependency" AfterTargets="_GetProjectReferenceVersions">
-    <ItemGroup>
-      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)"
-                                      Condition="'%(_ProjectReferencesWithVersions.Filename)' == 'Inceptus.DiagramEngine.Runtime'">
-        <ProjectVersion>[$(PackageVersion)]</ProjectVersion>
-      </_ProjectReferencesWithVersions>
-    </ItemGroup>
-  </Target>
 </Project>

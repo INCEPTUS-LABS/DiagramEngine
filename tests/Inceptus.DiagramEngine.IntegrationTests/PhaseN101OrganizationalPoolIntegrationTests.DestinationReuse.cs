@@ -147,11 +147,10 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
         var point = region.MapLocalToScene(canonicalCenter);
         Assert.True(region.Bounds.Contains(point),
             $"Current reusable destination {region.Bounds} lost positive canonical center {canonicalCenter}.");
-        fixture.ToolboxSelection.Select(new ToolboxItemId($"bpmn:toolbox:{toolboxSuffix}"));
-        var result = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session, fixture.Css(point));
-        Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
+        var result = await fixture.PlaceAsync(new ToolboxItemId($"bpmn:toolbox:{toolboxSuffix}"), fixture.Css(point));
+        Assert.True(result.Succeeded, Diagnostics(result.Diagnostics));
         await WaitForReadyAsync(fixture.Session);
-        var visual = fixture.Visual(Assert.IsType<VisualStateId>(result.CreatedVisualStateId));
+        var visual = fixture.Visual(Assert.IsType<VisualStateId>(result.Plan!.CreatedVisualStateId));
         Assert.Equal(canonicalCenter - new VectorD(visual.Size.Width / 2d, visual.Size.Height / 2d), visual.Position);
         Assert.Equal(point - new VectorD(visual.Size.Width / 2d, visual.Size.Height / 2d), fixture.Node(visual.Id).Bounds.TopLeft);
         Assert.Null(AssignedPool(fixture.Document, visual.SemanticElementId));

@@ -1,5 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Organizational.Commands;
 using Inceptus.DiagramEngine.Organizational.Profiles;
@@ -12,6 +12,7 @@ using Inceptus.DiagramEngine.Contracts.Diagnostics;
 using Inceptus.DiagramEngine.Contracts.Documents;
 using Inceptus.DiagramEngine.Contracts.EditorState;
 using Inceptus.DiagramEngine.Contracts.Geometry;
+using Inceptus.DiagramEngine.Contracts.Hosting;
 using Inceptus.DiagramEngine.Contracts.Primitives;
 using Inceptus.DiagramEngine.Contracts.Profiles;
 using Inceptus.DiagramEngine.Contracts.Routing;
@@ -36,12 +37,11 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
             region => region.ContainerSemanticElementId == destinationId);
         var scenePoint = region.MapLocalToScene(FreeTaskCenter(fixture, region));
         var localPoint = region.MapSceneToLocal(scenePoint);
-        fixture.ToolboxSelection.Select(new ToolboxItemId(
-            subProcess ? "bpmn:toolbox:sub-process" : "bpmn:toolbox:task"));
-        var placed = await fixture.Placement.TryPlaceAtCssPointAsync(
-            fixture.Session, fixture.Css(scenePoint));
-        Assert.True(placed.IsCommitted, Diagnostics(placed.Diagnostics));
-        var visual = fixture.Visual(Assert.IsType<VisualStateId>(placed.CreatedVisualStateId));
+        fixture.PlacementItem = new ToolboxItemId(
+            subProcess ? "bpmn:toolbox:sub-process" : "bpmn:toolbox:task");
+        var placed = await fixture.PlaceAsync(fixture.Css(scenePoint));
+        Assert.True(placed.Commit.HasValue, Diagnostics(placed.Diagnostics));
+        var visual = fixture.Visual(Assert.IsType<VisualStateId>(Assert.Single(fixture.State.EditorState.Selection)));
         Assert.Equal(new PointD(localPoint.X - visual.Size.Width / 2d,
             localPoint.Y - visual.Size.Height / 2d), visual.Position);
         Assert.Equal(before.ActiveScopeId, fixture.Document.SemanticModel.GetScope(visual.SemanticElementId).Id);
@@ -132,10 +132,9 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         await using var fixture = await Fixture.CreateAsync();
         var before = fixture.State;
         var document = fixture.Document;
-        fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:task"));
-        var result = await fixture.Placement.TryPlaceAtCssPointAsync(
-            fixture.Session, fixture.Css(new PointD(100000d, 100000d)));
-        Assert.False(result.IsCommitted);
+        fixture.PlacementItem = new ToolboxItemId("bpmn:toolbox:task");
+        var result = await fixture.PlaceAsync(fixture.Css(new PointD(100000d, 100000d)));
+        Assert.False(result.Commit.HasValue);
         Assert.Same(document, fixture.Document);
         Assert.Equal(before.HistoryStatus, fixture.State.HistoryStatus);
         Assert.Equal(before.DocumentRevision, fixture.State.DocumentRevision);
@@ -150,11 +149,11 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
             [new ModelProfileAvailabilityChange(OrganizationalModelProfile.Id, false)]));
         var before = fixture.State;
         Assert.Null(before.CurrentScene!.SpatialPresentationPlan);
-        fixture.ToolboxSelection.Select(new ToolboxItemId("bpmn:toolbox:task"));
+        fixture.PlacementItem = new ToolboxItemId("bpmn:toolbox:task");
         var point = new PointD(1100d, 500d);
-        var placed = await fixture.Placement.TryPlaceAtCssPointAsync(fixture.Session, fixture.Css(point));
-        Assert.True(placed.IsCommitted, Diagnostics(placed.Diagnostics));
-        var visual = fixture.Visual(Assert.IsType<VisualStateId>(placed.CreatedVisualStateId));
+        var placed = await fixture.PlaceAsync(fixture.Css(point));
+        Assert.True(placed.Commit.HasValue, Diagnostics(placed.Diagnostics));
+        var visual = fixture.Visual(Assert.IsType<VisualStateId>(Assert.Single(fixture.State.EditorState.Selection)));
         Assert.True(fixture.Document.SemanticModel.TryGetScope(visual.SemanticElementId, out var scope));
         Assert.Equal(before.ActiveScopeId, scope!.Id);
         Assert.Equal(before.ActiveScopeId, fixture.State.ActiveScopeId);
@@ -445,6 +444,9 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
     private static string Diagnostics(IEnumerable<Diagnostic> diagnostics) =>
         string.Join(Environment.NewLine, diagnostics.Select(static diagnostic => $"{diagnostic.Code}: {diagnostic.Message}"));
 
+    private static string Diagnostics(IEnumerable<OperationDiagnostic> diagnostics) =>
+        string.Join(Environment.NewLine, diagnostics.Select(static diagnostic => $"{diagnostic.Code}: {diagnostic.Message}"));
+
     private sealed partial class Fixture : IAsyncDisposable
     {
         internal static VisualStateId TaskB { get; } = new("n101a:task-b:visual");
@@ -452,21 +454,62 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         internal static SemanticElementId PoolA { get; } = new("n101a:participant:a");
         internal static SemanticElementId PoolB { get; } = new("n101a:participant:b");
 
-        private Fixture(EditingSession session, DocumentCanvasComposition composition)
+        private Fixture(PublicBpmnSessionFixture hosted, NativePipelineFixture composition)
         {
-            Session = session;
-            Placement = new ToolboxPlacementController(composition.ToolboxPlacementCatalog,
-                ToolboxSelection, composition.DocumentCreationIdentityProvider, composition.SpatialEditPlanners);
-            Controller = new Canvas2DInteractionController(session,
+            Public = hosted;
+            Controller = new Canvas2DInteractionController(Session,
                 connectionCreationCatalog: composition.AnchorConnectionCreationCatalog,
                 creationIdentityProvider: composition.DocumentCreationIdentityProvider,
                 endpointReconnectionCatalog: composition.EndpointReconnectionCatalog,
                 spatialEditPlanners: composition.SpatialEditPlanners);
         }
 
-        internal EditingSession Session { get; }
-        internal ToolboxSelectionState ToolboxSelection { get; } = new();
-        internal ToolboxPlacementController Placement { get; }
+        internal PublicBpmnSessionFixture Public { get; }
+        internal EditingSession Session => DiagramSessionFactory.Resolve(Public.Session);
+        // A test input only. Actual interaction ownership and one-shot completion live
+        // in the public session, shared with the production canvas input path.
+        internal ToolboxItemId PlacementItem { get; set; } = new("bpmn:toolbox:task");
+        private async Task<InteractionToken> BeginPlacementAsync()
+        {
+            await Public.CancelToolAsync();
+            var begun = await Public.Session.Toolbox.BeginExternalDropAsync(
+                new(PlacementItem, ActionArguments.Empty), Public.View);
+            Assert.Equal(OperationStatus.Succeeded, begun.Status);
+            await Public.IdleAsync();
+            return begun.Value.Value;
+        }
+        private ClientPointRequest PlacementPoint(PointD css) => new(
+            Public.Session.CaptureState().SurfaceInfo.Value.Value.Lease,
+            new(css.X + Public.Surface.Measurement.Origin.X, css.Y + Public.Surface.Measurement.Origin.Y));
+        private async Task<PointD> RevealPlacementPointAsync(PointD css)
+        {
+            // These lower-layer cases deliberately visit translated regions beyond the
+            // initial surface. The public input boundary correctly clips such points,
+            // so pan the real viewport before issuing a new measured drop capability.
+            await Public.CancelToolAsync();
+            var size = Public.Surface.Measurement.Size;
+            if (css.X >= 1 && css.Y >= 1 && css.X < size.Width - 1 && css.Y < size.Height - 1) return css;
+            var delta = new VectorD(100 - css.X, 100 - css.Y);
+            Assert.True((await Session.PanViewportAsync(delta)).Succeeded);
+            await Public.IdleAsync();
+            return new(100, 100);
+        }
+        internal async Task PreviewAsync(PointD css)
+        {
+            css = await RevealPlacementPointAsync(css);
+            var token = await BeginPlacementAsync();
+            var preview = await Public.Session.Toolbox.PreviewExternalDropAsync(token, PlacementPoint(css));
+            Assert.Equal(OperationStatus.Succeeded, preview.Status);
+            await Public.IdleAsync();
+        }
+        internal async Task<Operation<CommitReceipt>> PlaceAsync(PointD css)
+        {
+            css = await RevealPlacementPointAsync(css);
+            var token = await BeginPlacementAsync();
+            var placed = await Public.Session.Toolbox.CommitExternalDropAsync(token, PlacementPoint(css));
+            await Public.IdleAsync();
+            return placed;
+        }
         internal Canvas2DInteractionController Controller { get; }
         internal EditingSessionState State => Session.CaptureState();
         internal DocumentSnapshot Document
@@ -480,11 +523,9 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
 
         internal static async Task<Fixture> CreateAsync()
         {
-            var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
-            var (renderer, _) = await EditingSessionTestHarness.CreateInitializedRendererAsync();
-            var attached = await EditingSession.AttachAsync(composition.Document, renderer, composition.Configuration);
-            var fixture = new Fixture(Assert.IsType<EditingSession>(attached.Session), composition);
-            Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
+            var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
+            var hosted = await PublicBpmnSessionFixture.CreateAsync(composition.Document.CaptureSnapshot());
+            var fixture = new Fixture(hosted, composition);
             await fixture.ExecuteAsync(state => new SetModelProfileAvailabilityCommand(state.DocumentId, state.DocumentRevision,
                 [new ModelProfileAvailabilityChange(OrganizationalModelProfile.Id, true)]));
             await fixture.ExecuteAsync(state => new CreateBpmnTaskCommand(state.DocumentId, state.DocumentRevision,
@@ -499,7 +540,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
             await fixture.ExecuteAsync(state => new CreateOrganizationalPoolCommand(
                 state.DocumentId, state.DocumentRevision, PoolB, state.ActiveScopeId,
                 OrganizationalPoolCreationMode.Empty, "B"));
-            await BpmnModelerTestComposition.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
+            await NativeBpmnTestPipeline.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
                 () => fixture.Document, PoolA, PoolB);
             await fixture.PrepareInteractionCapacitiesAsync();
             await fixture.ExecuteAsync(state => new AssignOrganizationalElementCommand(
@@ -586,7 +627,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
         public async ValueTask DisposeAsync()
         {
             await Controller.DisposeAsync();
-            await Session.DisposeAsync();
+            await Public.DisposeAsync();
         }
     }
 }

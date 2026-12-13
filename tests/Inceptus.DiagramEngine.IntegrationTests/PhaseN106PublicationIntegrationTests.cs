@@ -1,7 +1,9 @@
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Contracts.Publishing;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Publishing;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Publishing;
@@ -24,9 +26,9 @@ public sealed class PhaseN106PublicationIntegrationTests
     [Fact]
     public async Task ComplexDocumentSavesPublishesUndoesAndNativeRoundTripsPublication()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [
@@ -42,8 +44,8 @@ public sealed class PhaseN106PublicationIntegrationTests
         Assert.True((await renderer.InitializeAsync(
             "phase-n106",
             new Canvas2DSurfaceSize(1400d, 900d, 1d))).Succeeded);
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attached = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -85,7 +87,7 @@ public sealed class PhaseN106PublicationIntegrationTests
             publishProfiles,
             publishElements);
         var built = new PublishedProcessPackageBuilder(
-            new BpmnPublishedTokenRoleClassifier(),
+            new BpmnPublishedTokenRoleClassifier(), Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create(),
             new BpmnPublishedNodeDataMapper()).Build(capture.Capture!);
 
         Assert.True(built.Succeeded, Diagnostics(built.Diagnostics));

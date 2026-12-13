@@ -1,8 +1,9 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Publishing;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -37,13 +38,13 @@ public sealed class PhaseN107PublishedDescriptionIntegrationTests
     [Fact]
     public async Task BpmnDescriptionsPublishBySemanticIdentityAndBootstrapMatchesJson()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync(
             "phase-n107-data",
             new Canvas2DSurfaceSize(1400d, 900d, 1d))).Succeeded);
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attached = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -177,13 +178,13 @@ public sealed class PhaseN107PublishedDescriptionIntegrationTests
     [Fact]
     public async Task DescriptionOnlyEditChangesOnlyDescriptionAndPreservesPresentation()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync(
             "phase-n107-stability",
             new Canvas2DSurfaceSize(1400d, 900d, 1d))).Succeeded);
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attached = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -254,13 +255,13 @@ public sealed class PhaseN107PublishedDescriptionIntegrationTests
     [Fact]
     public async Task BackwardCompatibleDefaultMapperPublishesExplicitEmptyDescriptions()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync(
             "phase-n107-default",
             new Canvas2DSurfaceSize(1400d, 900d, 1d))).Succeeded);
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attached = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -327,9 +328,9 @@ public sealed class PhaseN107PublishedDescriptionIntegrationTests
         var capture = await session.CapturePresentationAsync(publishProfiles, publishElements);
         Assert.True(capture.Succeeded, Diagnostics(capture.Diagnostics));
         var builder = mapper is null
-            ? new PublishedProcessPackageBuilder(new BpmnPublishedTokenRoleClassifier())
+            ? new PublishedProcessPackageBuilder(new BpmnPublishedTokenRoleClassifier(), Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create())
             : new PublishedProcessPackageBuilder(
-                new BpmnPublishedTokenRoleClassifier(),
+                new BpmnPublishedTokenRoleClassifier(), Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create(),
                 mapper);
         var built = builder.Build(capture.Capture!);
         Assert.True(built.Succeeded, Diagnostics(built.Diagnostics));
@@ -424,7 +425,7 @@ public sealed class PhaseN107PublishedDescriptionIntegrationTests
 
     private static Canvas2DRenderer CreateRenderer() =>
         new(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [

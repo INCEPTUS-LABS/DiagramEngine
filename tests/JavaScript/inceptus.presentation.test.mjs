@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+
 
 class FakeElement {
     constructor(width, height, left = 0, top = 0) {
@@ -109,6 +111,7 @@ globalThis.document = {
 };
 globalThis.window = {
     devicePixelRatio: 1,
+    getComputedStyle: () => ({}),
     addEventListener(name, callback) {
         windowListeners.set(name, callback);
     },
@@ -129,110 +132,68 @@ globalThis.cancelAnimationFrame = id => {
 };
 
 const modulePath = path.resolve(
-    "src/Inceptus.DiagramEngine.Bpmn.Blazor/wwwroot/inceptus.presentation.js");
+    "src/Inceptus.DiagramEngine.Canvas2D/wwwroot/inceptus.surface.js");
 const {
     createCanvasPointerObserver,
-    createCanvasSurfaceObserver,
-    createDomPointerCaptureObserver
+    createCanvasSurfaceObserver
 } = await import(pathToFileURL(modulePath));
-const { downloadFile } = await import(pathToFileURL(path.resolve("src/Inceptus.DiagramEngine.Blazor/wwwroot/inceptus.documents.js")));
+const { downloadFile, focusHostPanel } = await import(pathToFileURL(path.resolve("src/Inceptus.DiagramEngine.Demo/wwwroot/inceptus.documents.js")));
+const { fitMenu } = await import(pathToFileURL(path.resolve("src/Inceptus.DiagramEngine.Demo/wwwroot/editorWorkspace.js")));
 
-test("application context keyboard normalization is opt-in, scoped and released on disposal", () => {
-    const observer = createCanvasPointerObserver("canvas", { invokeMethodAsync: async () => { throw Error("Keyboard targeting must remain managed"); } });
-    observer.start();
-    let prevented = 0;
-    const press = (key, extra = {}) => canvas.dispatch("keydown", { key, preventDefault() { prevented++; }, ...extra });
-    press("ContextMenu");
-    press("F10", { shiftKey: true });
-    assert.equal(prevented, 0);
-    canvas.dataset.applicationActionsEnabled = "true";
-    press("ContextMenu");
-    press("F10", { shiftKey: true });
-    assert.equal(prevented, 2);
-    for (const key of ["F10", "Delete", "Escape", "ArrowDown", "z"]) press(key);
-    press("F10", { shiftKey: true, ctrlKey: true });
-    press("ContextMenu", { altKey: true });
-    assert.equal(prevented, 2);
-    observer.dispose();
-    press("ContextMenu");
-    assert.equal(prevented, 2);
-    assert.equal(canvas.listeners.get("keydown").length, 0);
-});
-
-test("application menu focus clamps to its surface and supports disabled explanations and ordered keyboard activation", async () => {
-    const { focusContextMenu, handleContextMenuKey, restoreCanvasFocus } = await import(pathToFileURL(modulePath));
-    const lookup = document.getElementById;
-    const menu = new FakeElement(240, 180, 610, 470);
-    menu.parentElement = container;
-    const items = [false, true, false].map(disabled => ({
-        disabled: false, clicks: 0, isConnected: true,
-        getClientRects() { return [{}]; },
-        getAttribute(name) { return name === "aria-disabled" && disabled ? "true" : null; },
-        focus(options) { assert.deepEqual(options, { preventScroll: true }); document.activeElement = this; },
-        click() { this.clicks++; }
-    }));
-    const hidden = { ...items[0], getClientRects() { return []; } };
-    menu.querySelectorAll = () => [items[0], hidden, items[1], items[2]];
-    menu.focus = () => { document.activeElement = menu; };
-    canvas.focus = () => { document.activeElement = canvas; };
-    document.getElementById = id => id === "actions" ? menu : lookup(id);
-    document.body = new FakeElement(640, 480);
-    document.activeElement = canvas;
+test("Demo popup aligns with the pointer and flips near the viewport edges", () => {
+    const panel = { style: {}, getBoundingClientRect: () => ({ width: 240, height: 128 }) };
+    window.innerWidth = 1000;
+    window.innerHeight = 600;
     try {
-        assert.equal(focusContextMenu("actions", true), true);
-        assert.equal(menu.style.left, "392px");
-        assert.equal(menu.style.top, "292px");
-        assert.equal(document.activeElement, items[0]);
-        handleContextMenuKey("actions", "ArrowDown");
-        assert.equal(document.activeElement, items[1]); // Disabled remains focusable for its explanation.
-        handleContextMenuKey("actions", "Enter");
-        assert.equal(items[1].clicks, 0);
-        handleContextMenuKey("actions", "ArrowDown");
-        handleContextMenuKey("actions", " ");
-        assert.equal(items[2].clicks, 1);
-        handleContextMenuKey("actions", "ArrowDown");
-        assert.equal(document.activeElement, items[0]);
-        handleContextMenuKey("actions", "ArrowUp");
-        assert.equal(document.activeElement, items[2]);
-        handleContextMenuKey("actions", "Home");
-        assert.equal(document.activeElement, items[0]);
-        handleContextMenuKey("actions", "End");
-        assert.equal(document.activeElement, items[2]);
-        assert.equal(handleContextMenuKey("actions", "Delete"), false);
-        assert.equal(focusContextMenu("actions", false), true);
-        assert.equal(document.activeElement, items[2]); // Equivalent rerender must not steal focus.
-        assert.equal(restoreCanvasFocus("canvas"), false);
-        document.activeElement = document.body;
-        assert.equal(restoreCanvasFocus("canvas"), true);
-        assert.equal(document.activeElement, canvas);
-        menu.querySelectorAll = () => [];
-        focusContextMenu("actions", true);
-        assert.equal(document.activeElement, menu); // Pending async discovery still has a focus target.
-        assert.equal(handleContextMenuKey("actions", "ArrowDown"), false);
-        assert.equal(focusContextMenu("missing", true), false);
+        fitMenu(panel, 352.5, 284.25);
+        assert.deepEqual(panel.style, { left: "352.5px", top: "284.25px" });
+        fitMenu(panel, 987, 588);
+        assert.deepEqual(panel.style, { left: "747px", top: "460px" });
+        fitMenu(panel, 2, 4);
+        assert.deepEqual(panel.style, { left: "8px", top: "8px" });
     } finally {
-        document.getElementById = lookup;
-        delete document.activeElement;
-        delete document.body;
+        delete window.innerWidth;
+        delete window.innerHeight;
     }
 });
 
-test("editor preferences use separate browser storage and report unavailable writes", async () => {
-    const { readEditorSettings, writeEditorSettings } = await import(pathToFileURL(modulePath));
-    const values = new Map();
-    globalThis.localStorage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-    assert.equal(readEditorSettings("settings"), null);
-    assert.equal(writeEditorSettings("settings", '{"PointDistance":12.5}'), true);
-    assert.equal(readEditorSettings("settings"), '{"PointDistance":12.5}');
-    globalThis.localStorage = { getItem() { throw Error("unavailable"); }, setItem() { throw Error("unavailable"); } };
-    assert.equal(readEditorSettings("settings"), null);
-    assert.equal(writeEditorSettings("settings", "{}"), false);
-    delete globalThis.localStorage;
+test("external property focus wraps inside host controls without dispatching canvas shortcuts", () => {
+    const controls = [0, 1].map(() => ({ focus() { document.activeElement = this; } }));
+    const panel = { querySelectorAll: () => controls, focus() { document.activeElement = this; } };
+    focusHostPanel(panel, true);
+    assert.equal(document.activeElement, controls[0]);
+    let prevented = 0;
+    panel.onkeydown({ key: "Tab", shiftKey: true, preventDefault() { prevented++; } });
+    assert.equal(document.activeElement, controls[1]);
+    panel.onkeydown({ key: "Tab", shiftKey: false, preventDefault() { prevented++; } });
+    assert.equal(document.activeElement, controls[0]);
+    for (const key of ["Delete", "z", "Escape"]) panel.onkeydown({ key, preventDefault() { prevented++; } });
+    assert.equal(prevented, 2);
+    focusHostPanel(panel, false);
+    panel.onkeydown({ key: "Tab", shiftKey: true, preventDefault() { prevented++; } });
+    assert.equal(prevented, 2);
+    controls[1].dataset = { autofocus: "" };
+    focusHostPanel(panel, true);
+    assert.equal(document.activeElement, controls[1]);
 });
+
+test("empty external property panel retains keyboard focus without global listeners", () => {
+    const panel = { querySelectorAll: () => [], focus() { document.activeElement = this; } };
+    focusHostPanel(panel, true);
+    let prevented = 0;
+    panel.onkeydown({ key: "Tab", preventDefault() { prevented++; } });
+    assert.equal(document.activeElement, panel);
+    assert.equal(prevented, 1);
+    focusHostPanel(null, true);
+});
+
+
+
 
 beforeEach(() => {
     container = new FakeElement(640, 480);
     canvas = new FakeElement(640, 480, 15, 25);
+    canvas.parentElement = container;
     panelHeader = new FakeElement(480, 48);
     window.devicePixelRatio = 1;
     windowListeners = new Map();
@@ -495,48 +456,6 @@ test("wheel delta modes and reversals stay ordered and queue backpressure is bou
     observer.dispose();
 });
 
-test("generic DOM observer captures only primary header drags and releases boundaries", () => {
-    const observer = createDomPointerCaptureObserver("panel-header");
-    observer.start();
-
-    panelHeader.dispatch("pointerdown", pointer({
-        pointerId: 17,
-        button: 0,
-        buttons: 1
-    }));
-    assert.equal(panelHeader.hasPointerCapture(17), true);
-    panelHeader.dispatch("pointerup", pointer({ pointerId: 17, button: 0 }));
-    assert.equal(panelHeader.hasPointerCapture(17), false);
-
-    panelHeader.dispatch("pointerdown", pointer({
-        pointerId: 18,
-        button: 1,
-        buttons: 4
-    }));
-    panelHeader.dispatch("pointerdown", pointer({
-        pointerId: 19,
-        button: 0,
-        buttons: 1,
-        isPrimary: false
-    }));
-    assert.deepEqual(panelHeader.captureOperations, [["set", 17], ["release", 17]]);
-
-    panelHeader.dispatch("pointerdown", pointer({
-        pointerId: 20,
-        button: 0,
-        buttons: 1
-    }));
-    observer.dispose();
-    observer.dispose();
-    assert.deepEqual(panelHeader.captureOperations, [
-        ["set", 17],
-        ["release", 17],
-        ["set", 20],
-        ["release", 20]
-    ]);
-    assert.equal(panelHeader.listeners.get("pointerdown").length, 0);
-    assert.throws(() => observer.start(), /disposed/);
-});
 
 test("download bridge preserves exact bytes, MIME type, and filename", async () => {
     const appended = [];
@@ -604,24 +523,6 @@ test("download bridge rejects invalid browser-boundary inputs", () => {
         /file name/);
 });
 
-test("DOM pointer observer validates construction and isolates capture rejection", () => {
-    assert.throws(
-        () => createDomPointerCaptureObserver("missing"),
-        /element was not found/);
-
-    panelHeader.rejectCapture = true;
-    const observer = createDomPointerCaptureObserver("panel-header");
-    observer.start();
-    assert.throws(() => observer.start(), /already started/);
-    panelHeader.dispatch("pointerdown", pointer({
-        pointerId: 21,
-        button: 0,
-        buttons: 1
-    }));
-    panelHeader.dispatch("pointercancel", pointer({ pointerId: 21 }));
-    assert.equal(panelHeader.capturedPointers.size, 0);
-    observer.dispose();
-});
 
 test("start returns the initial numeric measurement and installs one observer", () => {
     const invocations = [];
@@ -1573,70 +1474,157 @@ test("pointer observer rejects invalid construction/lifecycle and ignores nonfin
 });
 
 
-test("application toolbar key boundaries preserve native activation and navigation never activates controls", async () => {
-    const { prepareApplicationToolbar, handleToolbarKey, focusToolbarMore } = await import(pathToFileURL(modulePath));
-    const lookup = document.getElementById;
-    const toolbar = new FakeElement(300, 52, 90, 80);
-    const buttons = [80, 120, 44].map(width => {
-        const button = new FakeElement(width, 44);
-        button.getClientRects = () => [{}];
-        button.closest = () => null;
-        button.focus = () => { document.activeElement = button; };
-        button.click = () => { throw new Error("Toolbar navigation must not activate"); };
-        return button;
-    });
-    const creation = new FakeElement(44, 44);
-    creation.getClientRects = () => [{}];
-    creation.closest = selector => selector === ".element-creation" ? toolbar : null;
-    toolbar.querySelectorAll = () => [...buttons, creation];
-    toolbar.querySelector = () => buttons[2];
-    document.getElementById = id => id === "toolbar" ? toolbar : lookup(id);
-    try {
-        assert.equal(prepareApplicationToolbar("toolbar"), true);
-        prepareApplicationToolbar("toolbar");
-        assert.equal(toolbar.listeners.get("keydown").length, 1);
-        let prevented = 0;
-        for (const key of ["ArrowLeft", "ArrowRight", "Home", "End", "Tab", "Enter", " "])
-            toolbar.dispatch("keydown", { key, preventDefault() { prevented++; } });
-        assert.equal(prevented, 4); // Activation and Tab retain their native button behavior.
-        document.activeElement = buttons[0];
-        assert.equal(handleToolbarKey("toolbar", "ArrowRight"), true);
-        assert.equal(document.activeElement, buttons[1]);
-        handleToolbarKey("toolbar", "End");
-        assert.equal(document.activeElement, buttons[2]);
-        handleToolbarKey("toolbar", "ArrowRight");
-        assert.equal(document.activeElement, buttons[0]);
-        handleToolbarKey("toolbar", "ArrowLeft");
-        assert.equal(document.activeElement, buttons[2]);
-        handleToolbarKey("toolbar", "Home");
-        assert.equal(document.activeElement, buttons[0]);
-        assert.equal(handleToolbarKey("toolbar", "Enter"), false);
-        assert.equal(handleToolbarKey("toolbar", " "), false);
-        assert.equal(handleToolbarKey("toolbar", "Tab"), false);
-        assert.equal(focusToolbarMore("toolbar"), true);
-        assert.equal(document.activeElement, buttons[2]);
-        assert.equal(prepareApplicationToolbar("missing"), false);
-        assert.equal(handleToolbarKey("missing", "End"), false);
-    } finally { document.getElementById = lookup; delete document.activeElement; }
+
+
+const sharedSurfaceUrl = pathToFileURL(path.resolve("src/Inceptus.DiagramEngine.Canvas2D/wwwroot/inceptus.surface.js")).href;
+const qualifiedPointer = (await import(sharedSurfaceUrl)).createCanvasPointerObserver;
+const newSurfaceSource = readFileSync(path.resolve("src/Inceptus.DiagramEngine.Blazor/wwwroot/inceptus.diagramCanvas.js"), "utf8")
+    .replaceAll("../Inceptus.DiagramEngine.Canvas2D/inceptus.surface.js", sharedSurfaceUrl);
+const { createDiagramSurface } = await import("data:text/javascript;base64," + Buffer.from(newSurfaceSource).toString("base64"));
+const drainStage4 = async () => { for (let i = 0; i < 100; i++) await Promise.resolve(); };
+
+test("Stage4 context and double click carry the exact surface epoch", async () => {
+    const calls = [];
+    const observer = qualifiedPointer("canvas", { invokeMethodAsync: async (...args) => { calls.push(args); } }, true);
+    observer.start(); observer.setEpoch(17);
+    canvas.dispatch("contextmenu", pointer({ button: 2, preventDefault() {} }));
+    canvas.dispatch("dblclick", pointer({ button: 0 }));
+    await drainStage4();
+    assert.deepEqual(calls.map(c => [c[1], c.at(-1)]), [[5, 17], [6, 17]]);
+    observer.dispose();
 });
 
-test("toolbar overflow fits the actual surface inset and keeps disabled explanations focusable", async () => {
-    const { focusToolbarOverflow } = await import(pathToFileURL(modulePath));
-    const lookup = document.getElementById;
-    const surface = new FakeElement(320, 240, 10, 20);
-    const toolbar = new FakeElement(150, 52, 170, 180);
-    const menu = new FakeElement(240, 180, 170, 240);
-    menu.parentElement = toolbar;
-    const first = { disabled: false, getClientRects: () => [{}], focus() { document.activeElement = first; } };
-    menu.querySelectorAll = () => [first];
-    document.getElementById = id => id === "overflow" ? menu : id === "surface" ? surface : lookup(id);
+test("Stage4 retiring an epoch releases capture and discards queued samples", async () => {
+    const calls = []; let release;
+    const observer = qualifiedPointer("canvas", { invokeMethodAsync: (...args) => { calls.push(args); return new Promise(r => { release = r; }); } }, true);
+    observer.start(); observer.setEpoch(4);
+    canvas.dispatch("pointerdown", pointer({ button: 0, buttons: 1 }));
+    canvas.dispatch("pointermove", pointer({ buttons: 1, clientX: 150 }));
+    observer.setEpoch(5);
+    assert.equal(canvas.capturedPointers.size, 0);
+    release(); await drainStage4();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].at(-1), 4);
+    observer.dispose();
+});
+
+test("Stage4 browser measurement preserves zero size origin and fractional DPR and coalesces scroll", async () => {
+    const calls = [];
+    const surface = createDiagramSurface("canvas", { invokeMethodAsync: async (...args) => { calls.push(args); } });
+    container.width = 0; container.height = 0; canvas.left = -12.5; canvas.top = 211.25; window.devicePixelRatio = 1.25;
+    assert.deepEqual(surface.measure(), { left: -12.5, top: 211.25, width: 0, height: 0, devicePixelRatio: 1.25 });
+    for (let i = 0; i < 100; i++) { windowListeners.get("scroll")(); FakeResizeObserver.instances[0].notify(); }
+    assert.equal(animationFrames.size, 1);
+    await flushAnimationFrames(); await drainStage4();
+    assert.deepEqual(calls, [["OnSurfaceChanged"]]);
+    surface.dispose();
+    assert.equal(windowListeners.size, 0);
+    assert.equal(FakeResizeObserver.instances[0].disconnectCount, 1);
+});
+
+test("Stage4 observes host content size despite renderer-owned canvas CSS dimensions", () => {
+    const surface = createDiagramSurface("canvas", { invokeMethodAsync: async () => {} });
+    assert.deepEqual(FakeResizeObserver.instances[0].observed, [container]);
+    canvas.width = 1000; canvas.height = 800;
+    container.width = 511.5; container.height = 311.25;
+    const original = window.getComputedStyle;
+    window.getComputedStyle = () => ({ borderLeftWidth: "1px", borderRightWidth: "1px", paddingLeft: "4px", paddingRight: "5px", paddingTop: "3px", paddingBottom: "2px" });
+    try { assert.deepEqual(surface.measure(), { left: 15, top: 25, width: 500.5, height: 306.25, devicePixelRatio: 1 }); }
+    finally { window.getComputedStyle = original; surface.dispose(); }
+});
+
+test("Stage4 keyboard is canvas scoped and stale presentation cannot revive a disposed surface", async () => {
+    const calls = []; let prevented = 0; let focused = 0;
+    canvas.isConnected = true; canvas.focus = () => { focused++; };
+    const surface = createDiagramSurface("canvas", { invokeMethodAsync: async (...args) => { calls.push(args); } });
+    surface.present(2, 8, 20);
+    const key = target => ({ target, key: "Delete", preventDefault() { prevented++; }, stopPropagation() {} });
+    canvas.dispatch("keydown", key(container)); canvas.dispatch("keydown", key(canvas));
+    await drainStage4();
+    assert.equal(prevented, 1); assert.equal(calls.length, 1); assert.equal(calls[0].at(-1), 8);
+    surface.present(1, 8, 21);
+    assert.equal(canvas.style.opacity, "1");
+    assert.equal(canvas.dataset.viewportInputEnabled, "false");
+    surface.present(2, 8, 20);
+    assert.equal(canvas.dataset.viewportInputEnabled, "false");
+    surface.present(2, 8, 22);
+    assert.equal(canvas.dataset.viewportInputEnabled, "true");
+    surface.present(0, 8, 23); surface.present(2, 7, 19);
+    assert.equal(canvas.style.opacity, "0");
+    surface.focus(); assert.equal(focused, 1);
+    surface.dispose(); surface.dispose(); surface.present(2, 9, 22); surface.focus();
+    assert.equal(canvas.style.opacity, "0"); assert.equal(focused, 1);
+    assert.equal([...canvas.listeners.values()].flat().length, 0);
+    assert.equal(windowListeners.size, 0); assert.equal(canvas.capturedPointers.size, 0);
+});
+
+test("Stage4 stalled browser input remains bounded and releases the physical gesture", async () => {
+    const calls = []; let release;
+    const observer = qualifiedPointer("canvas", { invokeMethodAsync: (...args) => { calls.push(args); return calls.length === 1 ? new Promise(r => { release = r; }) : Promise.resolve(); } }, true);
+    observer.start(); observer.setEpoch(9);
+    canvas.dispatch("pointerdown", pointer({ button: 0, buttons: 1 }));
+    for (let i = 0; i < 1000; i++) canvas.dispatch("pointerleave", pointer({ pointerId: 99 }));
+    canvas.dispatch("pointerup", pointer({ button: 0, buttons: 0 }));
+    for (let i = 0; i < 1000; i++) canvas.dispatch("pointerleave", pointer({ pointerId: 99 }));
+    assert.equal(canvas.capturedPointers.size, 0);
+    release(); await drainStage4();
+    assert.ok(calls.length <= 65, `retained ${calls.length} samples`);
+    observer.dispose();
+});
+
+test("Smart function and successor panels prefer opposite sides and fit independently at surface edges", async () => {
+    const { fitSmartPanels } = await import(pathToFileURL(path.resolve("src/Inceptus.DiagramEngine.Demo/wwwroot/editorWorkspace.js")));
+    const strip = { offsetWidth: 120, offsetHeight: 40, style: {} };
+    const successors = { offsetWidth: 424, offsetHeight: 152, scrollHeight: 150, clientHeight: 150, style: {} };
+    const root = { clientWidth: 800, clientHeight: 580, style: {}, querySelector: s => s === ".smart-functions" ? strip : successors };
+    fitSmartPanels(root, 330, 200, 470, 280);
+    assert.equal(strip.style.left, "340px");
+    assert.equal(strip.style.top, "150px");
+    assert.equal(successors.style.left, "188px");
+    assert.equal(successors.style.top, "290px");
+    fitSmartPanels(root, 4, 4, 144, 84);
+    assert.equal(strip.style.left, "154px");
+    assert.equal(successors.style.left, "6px");
+    assert.equal(successors.style.top, "94px");
+    fitSmartPanels(root, 620, 480, 760, 560);
+    assert.equal(successors.style.left, "370px");
+    assert.ok(parseFloat(successors.style.top) + 152 < parseFloat(strip.style.top));
+    root.querySelector = s => s === ".smart-functions" ? strip : null;
+    fitSmartPanels(root, 79, 120, 79, 120);
+    assert.equal(strip.style.top, "70px");
+});
+
+test("external toolbox preserves client coordinates, serializes the final drop and retires capture", async () => {
+    const { bindToolbox } = await import(pathToFileURL(path.resolve("src/Inceptus.DiagramEngine.Demo/wwwroot/editorWorkspace.js")));
+    const source = new FakeElement(203, 34, 10, 223);
+    source.dataset = { placement: "start", guard: "attachment/revision/view/lease" };
+    source.closest = () => source;
+    source.contains = element => element === source;
+    const root = new FakeElement(1280, 720);
+    root.querySelector = () => ({ contains: element => element === canvas });
+    const oldHit = document.elementFromPoint;
+    document.elementFromPoint = x => x > 224 ? canvas : source;
+    let resume;
+    const paused = new Promise(resolve => { resume = resolve; });
+    const observed = [];
+    const binding = bindToolbox(root, { async invokeMethodAsync(...args) {
+        observed.push(args);
+        if (observed.length === 1) await paused;
+    } });
+    const event = (x, y) => ({ target: source, pointerId: 7, isPrimary: true, button: 0, clientX: x, clientY: y });
     try {
-        assert.equal(focusToolbarOverflow("overflow", "surface"), true);
-        assert.equal(menu.style.maxWidth, "304px");
-        assert.equal(menu.style.maxHeight, "224px");
-        assert.equal(menu.style.left, "-88px");
-        assert.equal(menu.style.top, "-108px");
-        assert.equal(document.activeElement, first);
-        assert.equal(focusToolbarOverflow("missing", "surface"), false);
-    } finally { document.getElementById = lookup; delete document.activeElement; }
+        root.dispatch("pointerdown", event(190, 235));
+        root.dispatch("pointermove", event(525.5, 377.25));
+        root.dispatch("pointermove", event(581.75, 402.25));
+        root.dispatch("pointerup", event(612.25, 413.5));
+        root.dispatch("lostpointercapture", event(0, 0));
+        assert.equal(observed.length, 1);
+        resume();
+        await binding.dispose();
+        assert.deepEqual(observed, [
+            ["ToolboxPointer", "preview", "start", source.dataset.guard, 525.5, 377.25],
+            ["ToolboxPointer", "drop", "start", source.dataset.guard, 612.25, 413.5]
+        ]);
+        assert.deepEqual(source.captureOperations, [["set", 7], ["release", 7]]);
+    } finally { resume(); await binding.dispose(); document.elementFromPoint = oldHit; }
 });

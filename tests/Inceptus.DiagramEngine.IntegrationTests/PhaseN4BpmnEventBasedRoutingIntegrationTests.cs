@@ -1,5 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
+using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
@@ -25,22 +25,18 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
     [Fact]
     public async Task NeutralViewportKnownPlacementOriginAndDocumentMarginStayAligned()
     {
-        var composition = await CreateEmptyHostCompositionAsync();
+        var composition = await CreateEmptyNativeCompositionAsync();
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync(composition);
+            await NativeSessionFixture.CreateAsync(composition);
         var before = harness.Composition.Document.CaptureSnapshot();
         var item = new ToolboxCatalog(BpmnPluginRegistration.N4.ToolboxContributions)
             .Items.Single(candidate =>
                 candidate.ElementTypeId == BpmnSemanticTypes.MessageCatchEvent);
         var initialScene = harness.Scene;
-        var selection = new ToolboxSelectionState();
-        var controller = new ToolboxPlacementController(
-            harness.Composition.ToolboxPlacementCatalog,
-            selection,
-            new PhaseN1ToolboxPlacementIntegrationTests.SequenceIdentityProvider(
-                new DocumentCreationIdentity(
-                    new SemanticElementId("test:bpmn:n4:origin:message"),
-                    new VisualStateId("test:bpmn:n4:origin:message-visual"))));
+        Assert.True(harness.Composition.ToolboxPlacementCatalog.TryGetRegistration(item.ItemId, out var registration));
+        var identities = new PhaseN1ToolboxPlacementIntegrationTests.SequenceIdentityProvider(new DocumentCreationIdentity(
+            new SemanticElementId("test:bpmn:n4:origin:message"), new VisualStateId("test:bpmn:n4:origin:message-visual")));
+        var evaluator = new Canvas2DPlacementEvaluator();
 
         Assert.Equal(ViewportSnapshot.Default,
             harness.Composition.Configuration.InitialEditorState.Viewport);
@@ -54,26 +50,17 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
                 StringComparison.Ordinal) == true &&
             sceneItem.Layer == Canvas2DSceneLayer.Background &&
             sceneItem.HitTestPolicy.Mode == Canvas2DHitTestMode.None));
-        Assert.True(selection.Select(item.ItemId));
-
-        var invalid = await controller.TryPlaceAtCssPointAsync(
-            harness.Session,
-            new PointD(10d, 10d));
-
-        Assert.True(invalid.Handled);
-        Assert.False(invalid.IsCommitted);
-        Assert.Null(invalid.CreatedVisualStateId);
-        Assert.Equal(before, harness.Composition.Document.CaptureSnapshot());
-        Assert.Equal(0, harness.Session.CaptureState().HistoryStatus.EntryCount);
-        Assert.Equal(item.ItemId, selection.SelectedItemId);
-
-        var placed = await controller.TryPlaceAtCssPointAsync(
-            harness.Session,
-            new PointD(100d, 100d));
+        Assert.True(evaluator.TryEvaluate(harness.State, before, null, identities, item.ItemId, registration!,
+            new PointD(10, 10), out var invalid, out var diagnostics));
+        Assert.False(Canvas2DPlacementPlanner.Plan(invalid!, registration!, harness.Composition.SpatialEditPlanners).Succeeded);
+        Assert.Same(before, harness.Composition.Document.CaptureSnapshot());
+        Assert.Equal(0, harness.State.HistoryStatus.EntryCount);
+        Assert.True(evaluator.TryEvaluate(harness.State, before, null, identities, item.ItemId, registration!,
+            new PointD(100, 100), out var valid, out diagnostics));
+        var planned = Canvas2DPlacementPlanner.Plan(valid!, registration!, harness.Composition.SpatialEditPlanners);
+        Assert.True(planned.Succeeded, string.Join(";", planned.Diagnostics));
+        Assert.True((await harness.Session.ExecuteAsync(planned.Plan!.Command)).IsCommitted);
         await WaitForPipelineAsync(harness);
-
-        Assert.True(placed.Handled);
-        Assert.True(placed.IsCommitted);
         var after = harness.Composition.Document.CaptureSnapshot();
         var createdElement = Assert.Single(after.SemanticModel.Elements.Where(element =>
             element.TypeId == BpmnSemanticTypes.MessageCatchEvent &&
@@ -131,7 +118,7 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
     [Fact]
     public async Task DemoCompletesN4SemanticsProjectionLayoutRoutingSceneAndProperties()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var snapshot = composition.Document.CaptureSnapshot();
         var configuration = composition.Configuration;
         var projectionExecution = configuration.ProjectionEngine.Project(snapshot);
@@ -230,7 +217,7 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
         AssertVisual(scene, BpmnDemoPipeline.EventBasedGatewayVisualId,
             Canvas2DSceneGeometryKind.Path, expectedMarkerCount: 3);
 
-        var schemas = composition.PropertiesSchemaCatalog.Schemas.ToDictionary(
+        var schemas = BpmnPluginRegistration.N100.PropertiesSchemas.ToDictionary(
             schema => schema.SemanticTypeId);
         Assert.Contains(BpmnSemanticTypes.MessageCatchEvent, schemas.Keys);
         Assert.Contains(BpmnSemanticTypes.TimerCatchEvent, schemas.Keys);
@@ -241,7 +228,7 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
     public async Task DeletingEveryN4NodeCascadesAndUndoRestoresExactStableGeometry()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         SemanticElementId[] targets =
         [
             BpmnDemoPipeline.MessageCatchEventId,
@@ -294,7 +281,7 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
     public async Task N4PropertyUpdatesRoundTripThroughHistoryWithoutGeometryOrRouteDrift()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var updates = new[]
         {
             (BpmnDemoPipeline.MessageCatchEventId,
@@ -402,7 +389,7 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
     }
 
     private static void AssertAlignedNodeGeometry(
-        PhaseM31BpmnPropertiesIntegrationTests.HostHarness harness,
+        NativeSessionFixture harness,
         SemanticElementId elementId,
         VisualStateId visualStateId,
         RectD expectedBounds)
@@ -439,7 +426,7 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
     }
 
     private static async Task WaitForPipelineAsync(
-        PhaseM31BpmnPropertiesIntegrationTests.HostHarness harness)
+        NativeSessionFixture harness)
     {
         await harness.Session.WaitForIdleAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
         await CommandProcessor.WaitForEventDispatchIdleAsync(harness.Composition.Document)
@@ -447,24 +434,15 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
         await harness.Session.WaitForIdleAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
     }
 
-    private static async ValueTask<DocumentCanvasComposition>
-        CreateEmptyHostCompositionAsync()
+    private static async ValueTask<NativePipelineFixture>
+        CreateEmptyNativeCompositionAsync()
     {
-        var baseline = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var baseline = await NativeBpmnTestPipeline.CreateDemoAsync();
         var document = Assert.IsType<Document>(DocumentFactory.CreateEmpty(
             new DocumentId("test:bpmn:n4:empty-host"),
             connectorAnchorPolicyProvider:
                 baseline.Configuration.ConnectorAnchorPolicyProvider).Document);
-        return new DocumentCanvasComposition(
-            document,
-            baseline.Configuration,
-            baseline.PropertiesSchemaCatalog,
-            baseline.Counters,
-            baseline.ToolboxPlacementCatalog,
-            baseline.AnchorConnectionCreationCatalog,
-            baseline.DocumentCreationIdentityProvider,
-            baseline.EndpointReconnectionCatalog,
-            baseline.DeletionCatalog);
+        return baseline with { Document = document };
     }
 
     private static void AssertExternalLabel(ProjectedGraph graph, SemanticElementId elementId)
@@ -544,7 +522,7 @@ public sealed class PhaseN4BpmnEventBasedRoutingIntegrationTests
     }
 
     private static Dictionary<ProjectedObjectId, System.Collections.Immutable.ImmutableArray<PointD>>
-        RoutePaths(PhaseM31BpmnPropertiesIntegrationTests.HostHarness harness) =>
+        RoutePaths(NativeSessionFixture harness) =>
         Assert.IsType<RoutingResult>(harness.State.RoutingResult).Routes.ToDictionary(
             static route => route.ProjectedEdgeId,
             static route => route.Path);

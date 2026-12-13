@@ -1,4 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
@@ -37,7 +38,7 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
 
         var added = await PlaceInRegionAsync(fixture, Fixture.PoolA, "task", point);
 
-        Assert.True(added.IsCommitted, Diagnostics(added.Diagnostics));
+        Assert.True(added.Commit.HasValue, Diagnostics(added.Diagnostics));
         var afterTrace = ObservePlacementStability("after", fixture);
         var changedCanonical = before.VisualModel.VisualStates.Where(original =>
             fixture.Visual(original.Id) != original && !fixture.Visual(original.Id).Equals(original)).ToArray();
@@ -85,8 +86,8 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
 
             var result = await PlaceInRegionAsync(fixture, Fixture.PoolA, tool, point);
 
-            Assert.True(result.IsCommitted, Diagnostics(result.Diagnostics));
-            var createdId = Assert.IsType<VisualStateId>(result.CreatedVisualStateId);
+            Assert.True(result.Commit.HasValue, Diagnostics(result.Diagnostics));
+            var createdId = Assert.IsType<VisualStateId>(Assert.Single(fixture.State.EditorState.Selection));
             var current = fixture.Document;
             var afterDisplayed = fixture.State.ProjectedGraph!.Nodes.Where(node => node.RegionEnvelope is null).ToDictionary(node => node.Source.VisualStateId!,
                 node => fixture.Node(node.Source.VisualStateId!).Bounds);
@@ -156,11 +157,9 @@ public sealed partial class Canvas2DSpatialPoolInteractionTests
     {
         internal static async Task<Fixture> CreatePopulatedDemoPoolFixtureAsync()
         {
-            var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
-            var (renderer, _) = await EditingSessionTestHarness.CreateInitializedRendererAsync();
-            var attached = await EditingSession.AttachAsync(composition.Document, renderer, composition.Configuration);
-            var fixture = new Fixture(Assert.IsType<EditingSession>(attached.Session), composition);
-            Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
+            var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
+            var hosted = await PublicBpmnSessionFixture.CreateAsync(composition.Document.CaptureSnapshot());
+            var fixture = new Fixture(hosted, composition);
             await fixture.ExecuteAsync(state => new SetModelProfileAvailabilityCommand(state.DocumentId, state.DocumentRevision,
                 [new ModelProfileAvailabilityChange(OrganizationalModelProfile.Id, true)]));
             await fixture.ExecuteAsync(state => new CreateOrganizationalPoolCommand(state.DocumentId, state.DocumentRevision,

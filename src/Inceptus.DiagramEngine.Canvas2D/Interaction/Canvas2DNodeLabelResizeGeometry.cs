@@ -12,6 +12,9 @@ internal static class Canvas2DNodeLabelResizeGeometry
 
     internal static RectD CalculateBounds(RectD original, VectorD delta, Canvas2DResizeDirection direction)
     {
+        // A click on a resize zone must leave a naturally small label untouched.
+        if (delta == default) return original;
+
         var bounds = Canvas2DResizeGeometry.CalculateBounds(original, delta, direction, MinimumWidth, MinimumHeight);
         // Previously saved small boxes remain valid. Their first resize also lifts
         // an untouched undersized dimension, retaining its top/left anchor.

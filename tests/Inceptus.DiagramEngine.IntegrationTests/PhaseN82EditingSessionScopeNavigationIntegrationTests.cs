@@ -1,4 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
@@ -22,9 +23,9 @@ public sealed class PhaseN82EditingSessionScopeNavigationIntegrationTests
     [Fact]
     public async Task NestedNavigationRestoresViewportsAndReplaysChronologically()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [
@@ -39,8 +40,8 @@ public sealed class PhaseN82EditingSessionScopeNavigationIntegrationTests
             "phase-n82-editing-session-scope-navigation",
             new Canvas2DSurfaceSize(1000d, 700d, 1.25d));
         Assert.True(initialization.Succeeded, Diagnostics(initialization.Diagnostics));
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,
@@ -161,9 +162,9 @@ public sealed class PhaseN82EditingSessionScopeNavigationIntegrationTests
             "bpmn:n8.2:integration:recursive-task");
         var descendantTaskVisualId = new VisualStateId(
             "bpmn:n8.2:integration:recursive-task:visual");
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [
@@ -178,8 +179,8 @@ public sealed class PhaseN82EditingSessionScopeNavigationIntegrationTests
             "phase-n82-recursive-scope-deletion",
             new Canvas2DSurfaceSize(1000d, 700d, 1.25d));
         Assert.True(initialization.Succeeded, Diagnostics(initialization.Diagnostics));
-        composition = BpmnModelerTestComposition.WithDocument(composition,
-            await BpmnModelerTestComposition.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
+        composition = NativeBpmnTestPipeline.WithDocument(composition,
+            await NativeBpmnTestPipeline.PrepareFreshDocumentAsync(composition.Document, composition.Configuration, renderer));
         var attachment = await EditingSession.AttachAsync(
             composition.Document,
             renderer,

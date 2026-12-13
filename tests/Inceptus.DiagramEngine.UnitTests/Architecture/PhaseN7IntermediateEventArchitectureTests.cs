@@ -137,38 +137,7 @@ public sealed class PhaseN7IntermediateEventArchitectureTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RclCompositionPreservesN7ThroughAcceptedN100WithoutSeededMessageSignalShowcaseNodes()
-    {
-        var program = ReadProductionFile(
-            "Inceptus.DiagramEngine.Blazor",
-            string.Empty,
-            "Program.cs");
-        var pipeline = ReadProductionFile(
-            "Inceptus.DiagramEngine.Blazor",
-            "Demo",
-            "BpmnDemoPipeline.cs");
-        var composition = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            string.Empty,
-            "BpmnModelerComposition.cs");
-        Assert.Contains("BpmnPluginRegistration.N100", composition,
-            StringComparison.Ordinal);
-        Assert.Contains("BpmnRegistration.ToolboxContributions", composition,
-            StringComparison.Ordinal);
-        Assert.Contains("OrganizationalPluginRegistration.Create", composition,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("BpmnPluginRegistration", program + pipeline,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("OrganizationalPluginRegistration", program + pipeline,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("CreateBpmnMessageThrowEventCommand", pipeline,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("CreateBpmnSignalCatchEventCommand", pipeline,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("CreateBpmnSignalThrowEventCommand", pipeline,
-            StringComparison.Ordinal);
-    }
+
 
     private static string ReadProductionProject(string project) =>
         string.Join(

@@ -276,7 +276,7 @@ public sealed class PhaseICanvas2DRendererArchitectureTests
     {
         if (type.Assembly == RuntimeAssembly ||
             type.Assembly.GetName().Name is "Inceptus.DiagramEngine.Bpmn" or
-                "Inceptus.DiagramEngine.Blazor")
+                "Inceptus.DiagramEngine.Demo")
         {
             return true;
         }
@@ -286,6 +286,8 @@ public sealed class PhaseICanvas2DRendererArchitectureTests
             return false;
         }
 
+        // The Stage 6 resource result is immutable image/font data, with no editing authority.
+        if (type == typeof(Inceptus.DiagramEngine.Contracts.Hosting.FrozenPresentationResources)) return false;
         return type.Namespace is not (
             "Inceptus.DiagramEngine.Contracts.Canvas2D" or
             "Inceptus.DiagramEngine.Contracts.Diagnostics" or

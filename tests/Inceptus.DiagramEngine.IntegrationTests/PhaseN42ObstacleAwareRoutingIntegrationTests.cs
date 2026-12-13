@@ -1,7 +1,7 @@
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
+
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
 using Inceptus.DiagramEngine.Contracts.Canvas2D;
@@ -191,7 +191,7 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
     [Fact]
     public async Task ManualModeCapturesCompleteAutomaticPathAndPointEditsUseGlobalHistory()
     {
-        await using var harness = await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         await using var interaction = new Canvas2DInteractionController(harness.Session);
         var document = harness.Composition.Document;
         var baseline = document.CaptureSnapshot();
@@ -200,8 +200,8 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
         var automaticPath = Route(harness.State, flowId).Path;
         Assert.True(automaticPath.Length > 3);
         var firstPoint = new PointD(1100d, 254d);
-        await harness.Pointer.ContextMenuDocumentPointAsync(harness.Scene, firstPoint);
-        Assert.Null(harness.Host.CaptureState().ContextMenu?.ConnectorRouteAction);
+        var automaticContext = await interaction.PointerContextMenuAsync(harness.Scene.ViewportTransform.TransformPoint(firstPoint));
+        Assert.Null(automaticContext.ConnectorRouteContextAction);
         Assert.Equal(baseline, document.CaptureSnapshot());
         Assert.Equal(0, harness.State.HistoryStatus.EntryCount);
         await SetManualAsync(harness, visualId);
@@ -210,14 +210,14 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
         Assert.Equal(automaticPath.Skip(1).Take(automaticPath.Length - 2), captured.ManualDefinition!.Value);
         Assert.Equal(1, harness.State.HistoryStatus.EntryCount);
 
-        var firstAction = await AddRoutePointThroughHostAsync(harness, firstPoint);
+        var firstAction = await AddRoutePointThroughNativeContextAsync(harness, firstPoint);
         Assert.Equal(firstPoint, firstAction.RoutePoint);
         var firstRoute = SavedRecord(document.CaptureSnapshot(), visualId).Path;
         Assert.Equal(automaticPath.Length + 1, firstRoute.Length);
         Assert.Contains(firstPoint, firstRoute);
         Assert.Equal(firstRoute.AsEnumerable(), Route(harness.State, flowId).Path);
         var secondPoint = new PointD(1300d, 254d);
-        _ = await AddRoutePointThroughHostAsync(harness, secondPoint);
+        _ = await AddRoutePointThroughNativeContextAsync(harness, secondPoint);
         var secondRoute = SavedRecord(document.CaptureSnapshot(), visualId).Path;
         Assert.Equal(automaticPath.Length + 2, secondRoute.Length);
         Assert.Equal(3, harness.State.HistoryStatus.EntryCount);
@@ -235,9 +235,12 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
         Assert.Equal(secondRoute.Select(point => point == secondPoint ? movedPoint : point), movedRoute);
         Assert.Equal(4, harness.State.HistoryStatus.EntryCount);
         var movedHandle = Assert.Single(RouteBendHandles(harness.Scene, visualId), item => Center(item.Bounds) == movedPoint);
-        await harness.Pointer.ContextMenuDocumentPointAsync(harness.Scene, Center(movedHandle.Bounds));
-        Assert.Equal(Canvas2DConnectorRouteContextActionKind.DeletePoint, harness.Host.CaptureState().ContextMenu?.ConnectorRouteAction?.Kind);
-        Assert.True((await harness.Host.ExecuteConnectorRouteContextActionAsync())?.IsCommitted);
+        var deletionContext = await interaction.PointerContextMenuAsync(harness.Scene.ViewportTransform.TransformPoint(Center(movedHandle.Bounds)));
+        var deletion = Assert.IsType<Canvas2DConnectorRouteContextAction>(deletionContext.ConnectorRouteContextAction);
+        Assert.Equal(Canvas2DConnectorRouteContextActionKind.DeletePoint, deletion.Kind);
+        var deletionCommand = Canvas2DContextActionPlanner.Route(document.CaptureSnapshot(), harness.Scene, deletion);
+        Assert.NotNull(deletionCommand);
+        Assert.True((await harness.Session.ExecuteAsync(deletionCommand)).IsCommitted);
         await harness.Session.WaitForIdleAsync();
         Assert.Equal(firstRoute.AsEnumerable(), SavedRecord(document.CaptureSnapshot(), visualId).Path);
         Assert.Equal(5, harness.State.HistoryStatus.EntryCount);
@@ -271,13 +274,13 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
     [Fact]
     public async Task ManualDefinitionSurvivesObstacleMovementAndEndpointReconnection()
     {
-        await using var harness = await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var document = harness.Composition.Document;
         var flowId = BpmnDemoPipeline.SixthSequenceFlowId;
         var visualId = BpmnDemoPipeline.SixthSequenceFlowVisualId;
         await SetManualAsync(harness, visualId);
         var milestone = new PointD(1100, 254);
-        _ = await AddRoutePointThroughHostAsync(harness, milestone);
+        _ = await AddRoutePointThroughNativeContextAsync(harness, milestone);
         var original = SavedRecord(document.CaptureSnapshot(), visualId);
         var prepare = Visual(document.CaptureSnapshot(), BpmnDemoPipeline.PrepareShipmentTaskVisualId);
         var movedPreparePosition = NodeBounds(harness.State, BpmnDemoPipeline.PrepareShipmentTaskId).TopLeft + new VectorD(-20, 10);
@@ -322,7 +325,7 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
     public async Task LineJumpContextAddPersistsLogicalCenterlinePointNotDisplayArc()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var document = harness.Composition.Document;
         var snapshot = document.CaptureSnapshot();
         var candidate = harness.Scene.Items
@@ -372,7 +375,7 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
         var captured = SavedRecord(document.CaptureSnapshot(), visualId);
         Assert.Equal(candidate.Logical, captured.Path.AsEnumerable());
 
-        var action = await AddRoutePointThroughHostAsync(harness, displayPoint);
+        var action = await AddRoutePointThroughNativeContextAsync(harness, displayPoint);
         Assert.Equal(projectedPoint, action.RoutePoint);
         Assert.NotEqual(displayPoint, action.RoutePoint);
         var persisted = SavedRecord(document.CaptureSnapshot(), visualId).Path;
@@ -404,20 +407,10 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
                     "target",
                     ConnectorAnchorSide.Left),
             ]);
-        var baselineComposition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
-        var composition = new DocumentCanvasComposition(
-            model.Document,
-            baselineComposition.Configuration,
-            baselineComposition.PropertiesSchemaCatalog,
-            toolboxPlacementCatalog: baselineComposition.ToolboxPlacementCatalog,
-            anchorConnectionCreationCatalog:
-                baselineComposition.AnchorConnectionCreationCatalog,
-            documentCreationIdentityProvider:
-                baselineComposition.DocumentCreationIdentityProvider,
-            endpointReconnectionCatalog: baselineComposition.EndpointReconnectionCatalog,
-            deletionCatalog: baselineComposition.DeletionCatalog);
+        var baselineComposition = await NativeBpmnTestPipeline.CreateDemoAsync();
+        var composition = baselineComposition with { Document = model.Document };
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync(composition);
+            await NativeSessionFixture.CreateAsync(composition);
         var document = harness.Composition.Document;
         var snapshot = document.CaptureSnapshot();
         var routed = harness.State;
@@ -469,7 +462,7 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
     public async Task DemoReviewMoveTransitionsRoutedNoRouteAndBackWithoutRecreatingFlow()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var document = harness.Composition.Document;
         var before = document.CaptureSnapshot();
         var beforeState = harness.State;
@@ -610,7 +603,7 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
     public async Task DemoReviewResizeTransitionsRoutedNoRouteAndUndoRecoversIdentity()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         var document = harness.Composition.Document;
         var before = document.CaptureSnapshot();
         var beforeState = harness.State;
@@ -900,7 +893,7 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
     [Fact]
     public async Task ExplicitManualModeAndResetEachReplayTheirExactDefinition()
     {
-        await using var harness = await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+        await using var harness = await NativeSessionFixture.CreateAsync();
         var document = harness.Composition.Document;
         var initialSnapshot = document.CaptureSnapshot();
         var flowId = BpmnDemoPipeline.SixthSequenceFlowId;
@@ -972,7 +965,7 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
             record => record.VisualStateId == visualId);
 
     private static async Task SetManualAsync(
-        PhaseM31BpmnPropertiesIntegrationTests.HostHarness harness, VisualStateId visualId)
+        NativeSessionFixture harness, VisualStateId visualId)
     {
         Assert.True((await harness.Session.ExecuteAsync(new SetConnectorRoutingTypeCommand(
             harness.Composition.Document.DocumentId, harness.State.DocumentRevision, visualId,
@@ -1261,16 +1254,17 @@ public sealed class PhaseN42ObstacleAwareRoutingIntegrationTests
     }
 
     private static async Task<Canvas2DConnectorRouteContextAction>
-        AddRoutePointThroughHostAsync(
-            PhaseM31BpmnPropertiesIntegrationTests.HostHarness harness,
+        AddRoutePointThroughNativeContextAsync(
+            NativeSessionFixture harness,
             PointD documentPoint)
     {
-        await harness.Pointer.ContextMenuDocumentPointAsync(harness.Scene, documentPoint);
-        var action = Assert.IsType<Canvas2DConnectorRouteContextAction>(
-            harness.Host.CaptureState().ContextMenu?.ConnectorRouteAction);
+        await using var interaction = new Canvas2DInteractionController(harness.Session);
+        var context = await interaction.PointerContextMenuAsync(harness.Scene.ViewportTransform.TransformPoint(documentPoint));
+        var action = Assert.IsType<Canvas2DConnectorRouteContextAction>(context.ConnectorRouteContextAction);
         Assert.Equal(Canvas2DConnectorRouteContextActionKind.AddPoint, action.Kind);
-        var result = await harness.Host.ExecuteConnectorRouteContextActionAsync();
-        Assert.True(result?.IsCommitted);
+        var command = Canvas2DContextActionPlanner.Route(harness.Composition.Document.CaptureSnapshot(), harness.Scene, action);
+        Assert.NotNull(command);
+        Assert.True((await harness.Session.ExecuteAsync(command)).IsCommitted);
         await harness.Session.WaitForIdleAsync();
         return action;
     }

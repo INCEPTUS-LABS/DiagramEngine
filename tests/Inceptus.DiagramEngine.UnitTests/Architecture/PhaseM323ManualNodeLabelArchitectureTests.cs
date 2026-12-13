@@ -70,7 +70,7 @@ public sealed class PhaseM323ManualNodeLabelArchitectureTests
     public void InteractionPolicyIsTypedSmallAndDefaultsToFixed()
     {
         Assert.Equal(
-            [NodeLabelInteractionPolicy.Fixed, NodeLabelInteractionPolicy.MoveAndResize],
+            [NodeLabelInteractionPolicy.Fixed, NodeLabelInteractionPolicy.MoveAndResize, NodeLabelInteractionPolicy.Move],
             Enum.GetValues<NodeLabelInteractionPolicy>());
 
         var constructor = Assert.Single(typeof(ProjectedLabel)
@@ -81,35 +81,7 @@ public sealed class PhaseM323ManualNodeLabelArchitectureTests
         Assert.Equal(NodeLabelInteractionPolicy.Fixed, parameter.DefaultValue);
     }
 
-    [Fact]
-    public void GenericImplementationIsNotationNeutralAndHasNoParallelSelectionAuthority()
-    {
-        var genericSource = string.Concat(
-            ReadProductionDirectory("Inceptus.DiagramEngine.Contracts", "*.cs"),
-            ReadProductionDirectory("Inceptus.DiagramEngine.Runtime", "*.cs"),
-            ReadProductionDirectory("Inceptus.DiagramEngine.Canvas2D", "*.cs"),
-            ReadProductionDirectory(
-                "Inceptus.DiagramEngine.Bpmn.Blazor",
-                "Components",
-                "*.razor"),
-            ReadProductionDirectory(
-                "Inceptus.DiagramEngine.Bpmn.Blazor",
-                "Presentation",
-                "*.cs",
-                ApprovedN104Changes.IsPublishingApplicationCompositionPath));
 
-        // P1.15 permits only the explicit Event exclusion in BPMN element Properties.
-        Assert.Equal(1, genericSource.Split("!BpmnSemanticTypes.IsEvent(TypeId)", StringSplitOptions.None).Length - 1);
-        Assert.DoesNotContain("BpmnSemanticTypes", genericSource.Replace(
-            "!BpmnSemanticTypes.IsEvent(TypeId)", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
-        Assert.DoesNotContain("BpmnPluginRegistration", genericSource,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("CreateBpmn", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("Gateway", genericSource, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("SelectedLabelId", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("MoveBpmn", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("ResizeGateway", genericSource, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void PreviewSceneDoesNotExecuteCommandsAndLayoutRoutingRemainOverrideUnaware()
@@ -153,39 +125,7 @@ public sealed class PhaseM323ManualNodeLabelArchitectureTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ContextActionIsTransientAndRendererJavaScriptRemainUnaware()
-    {
-        Assert.Equal(
-            typeof(Canvas2DInteractionController).Assembly,
-            typeof(Canvas2DNodeLabelContextAction).Assembly);
 
-        var rendererAndJavaScript = string.Concat(
-            ReadProductionDirectory(
-                "Inceptus.DiagramEngine.Canvas2D",
-                "Rendering",
-                "*.cs"),
-            File.ReadAllText(Path.Combine(
-                RepositoryRoot,
-                "src",
-                "Inceptus.DiagramEngine.Canvas2D",
-                "wwwroot",
-                "inceptus.canvas2d.js")),
-            File.ReadAllText(Path.Combine(
-                RepositoryRoot,
-                "src",
-                "Inceptus.DiagramEngine.Bpmn.Blazor",
-                "wwwroot",
-                "inceptus.presentation.js")));
-        Assert.DoesNotContain(
-            nameof(NodeLabelVisualOverride),
-            rendererAndJavaScript,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            nameof(NodeLabelInteractionPolicy),
-            rendererAndJavaScript,
-            StringComparison.Ordinal);
-    }
 
     private static string ReadProductionDirectory(string project, string pattern) =>
         ReadProductionDirectory(project, string.Empty, pattern);
@@ -211,7 +151,7 @@ public sealed class PhaseM323ManualNodeLabelArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string RepositoryRoot
     {

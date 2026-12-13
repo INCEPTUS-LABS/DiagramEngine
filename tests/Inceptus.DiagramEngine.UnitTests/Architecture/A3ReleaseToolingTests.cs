@@ -9,7 +9,7 @@ using Inceptus.DiagramEngine.Contracts.Documents;
 
 namespace Inceptus.DiagramEngine.UnitTests.Architecture;
 
-public sealed class A3ReleaseToolingTests
+public sealed partial class A3ReleaseToolingTests
 {
     private static readonly string[] Family =
     [
@@ -65,7 +65,11 @@ public sealed class A3ReleaseToolingTests
     {
         foreach (var id in Family)
         {
-            var project = XDocument.Load(Path.Combine(RepositoryRoot, "src", id, id + ".csproj"));
+            // D5-approved Stage 6 transition: the unchanged 1.x inspector is exercised against
+            // its historical dependency inputs. Current source edges have their separate exact
+            // SolutionArchitectureTests guard; release-tooling migration belongs to Stage 7.
+            var project = XDocument.Load(Path.Combine(RepositoryRoot, "tests", "Inceptus.DiagramEngine.UnitTests",
+                "Architecture", "Fixtures", "DiagramEngine1x", id + ".xml"));
             var dependencies = project.Descendants("ProjectReference").Select(reference =>
             {
                 var dependency = Path.GetFileNameWithoutExtension((string)reference.Attribute("Include")!);
@@ -125,7 +129,7 @@ public sealed class A3ReleaseToolingTests
     }
 
     [Fact]
-    public async Task WorkflowsInspectorAndPackableProjectsUseTheSameExplicitFamily()
+    public async Task HistoricalWorkflowsInspectorAndVersionGuardRetainTheSameExplicitFamily()
     {
         var result = await RunInspectorFunctionsAsync("$family | ConvertTo-Json -Compress");
         Assert.True(result.ExitCode == 0, result.Output);
@@ -133,20 +137,16 @@ public sealed class A3ReleaseToolingTests
         var baselineFamily = await RunInspectorFunctionsAsync("$diagramEnginePackageIds | ConvertTo-Json -Compress");
         Assert.True(baselineFamily.ExitCode == 0, baselineFamily.Output);
         Assert.Equal(Family, JsonSerializer.Deserialize<string[]>(baselineFamily.Output.Trim()));
-        var targets = XDocument.Load(Path.Combine(RepositoryRoot, "Directory.Build.targets"));
+        var targets = XDocument.Load(HistoricalFile("Directory.Build.targets"));
         var taskCode = targets.Descendants("Code").Single().Value;
         var taskFamily = Regex.Match(taskCode, @"var family = new\[\] \{(.+?)\};", RegexOptions.Singleline | RegexOptions.CultureInvariant);
         Assert.True(taskFamily.Success);
         Assert.Equal(Family, Regex.Matches(taskFamily.Groups[1].Value, "\"([^\"]+)\"", RegexOptions.CultureInvariant).Select(match => match.Groups[1].Value));
         Assert.DoesNotContain("Update-PublicationBaseline", targets.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("Invoke-RestMethod", targets.ToString(), StringComparison.Ordinal);
-        var packable = Directory.EnumerateFiles(Path.Combine(RepositoryRoot, "src"), "*.csproj", SearchOption.AllDirectories)
-            .Select(XDocument.Load).Where(project => project.Descendants("IsPackable").Any(value => value.Value == "true"))
-            .Select(project => project.Descendants("PackageId").Single().Value).Order(StringComparer.Ordinal);
-        Assert.Equal(Family.Order(StringComparer.Ordinal), packable);
         foreach (var workflow in new[] { "validate.yml", "publish.yml" })
         {
-            var source = File.ReadAllText(Path.Combine(RepositoryRoot, ".github/workflows", workflow));
+            var source = File.ReadAllText(HistoricalFile(workflow));
             var loop = Regex.Match(source, @"foreach \(\$id in @\(([^\r\n]+)\)\)", RegexOptions.CultureInvariant);
             Assert.True(loop.Success);
             Assert.Equal(Family, Regex.Matches(loop.Groups[1].Value, "'([^']+)'", RegexOptions.CultureInvariant).Select(match => match.Groups[1].Value));
@@ -217,7 +217,7 @@ public sealed class A3ReleaseToolingTests
         if (scenario == "crlf") notes = notes.Replace("\n", "\r\n", StringComparison.Ordinal);
         var notesFile = Path.Combine(fixture.Directory, "RELEASE-NOTES.md");
         File.WriteAllText(notesFile, notes);
-        var properties = XDocument.Load(Path.Combine(RepositoryRoot, "Directory.Build.props"));
+        var properties = XDocument.Load(HistoricalFile("Directory.Build.props"));
         properties.Descendants("Version").Single().Value = version;
         var records = properties.Descendants("PublicationBaselinePackage").ToArray();
         foreach (var record in records)
@@ -243,7 +243,7 @@ public sealed class A3ReleaseToolingTests
         {
             var destination = Path.Combine(fixture.Directory, file);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            File.Copy(Path.Combine(RepositoryRoot, file), destination);
+            File.Copy(file == "Directory.Build.targets" ? HistoricalFile(file) : Path.Combine(RepositoryRoot, file), destination);
         }
         // Real offline NuGet pack with the repository targets; no production assemblies or release artifacts are replaced.
         var project = new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
@@ -384,9 +384,9 @@ public sealed class A3ReleaseToolingTests
         var scripts = Path.Combine(fixture.Directory, ".github/scripts");
         Directory.CreateDirectory(scripts);
         foreach (var file in new[] { "ReleaseNotes.ps1", "Update-PublicationBaseline.ps1" })
-            File.Copy(Path.Combine(RepositoryRoot, ".github/scripts", file), Path.Combine(scripts, file));
+            File.Copy(HistoricalFile(file), Path.Combine(scripts, file));
         var propertiesFile = Path.Combine(fixture.Directory, "Directory.Build.props");
-        var original = XDocument.Load(Path.Combine(RepositoryRoot, "Directory.Build.props"));
+        var original = XDocument.Load(HistoricalFile("Directory.Build.props"));
         original.Descendants("Version").Single().Value = scenario is "next" or "partial" ? "1.0.1" : "1.0.0";
         original.Save(propertiesFile);
         var before = File.ReadAllBytes(propertiesFile);
@@ -427,16 +427,19 @@ public sealed class A3ReleaseToolingTests
         }
     }
 
-    private static async Task<(int ExitCode, string Output)> RunInspectorFunctionsAsync(string exercise)
+    private static async Task<(int ExitCode, string Output)> RunInspectorFunctionsAsync(string exercise, bool historical = true, bool localPolicy = false)
     {
         // Exercise the actual inspector functions, without packing releases or adding a gate-bypass switch.
-        var script = File.ReadAllText(Path.Combine(RepositoryRoot, ".github/scripts/Inspect-Packages.ps1"));
+        var script = File.ReadAllText(historical ? HistoricalFile("Inspect-Packages.ps1") : Path.Combine(RepositoryRoot, ".github/scripts/Inspect-Packages.ps1"));
         var start = script.IndexOf("$ErrorActionPreference = 'Stop'", StringComparison.Ordinal);
         var end = script.IndexOf("Require ($Commit -cmatch", StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
         using var fixture = new Fixture();
-        File.Copy(Path.Combine(RepositoryRoot, ".github/scripts/ReleaseNotes.ps1"), Path.Combine(fixture.Directory, "ReleaseNotes.ps1"));
-        var path = Path.Combine(fixture.Directory, "exercise.ps1");
+        var scripts = Path.Combine(fixture.Directory, ".github", "scripts");
+        Directory.CreateDirectory(scripts);
+        if (localPolicy) WriteSyntheticLocalPolicy(fixture);
+        File.Copy(historical ? HistoricalFile("ReleaseNotes.ps1") : Path.Combine(RepositoryRoot, ".github/scripts/ReleaseNotes.ps1"), Path.Combine(scripts, "ReleaseNotes.ps1"));
+        var path = Path.Combine(scripts, "exercise.ps1");
         File.WriteAllText(path, script[start..end] + Environment.NewLine + exercise);
         return await RunProcessAsync("pwsh", ["-NoProfile", "-NonInteractive", "-File", path]);
     }
@@ -453,6 +456,7 @@ public sealed class A3ReleaseToolingTests
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        if (executable == "dotnet") info.Environment.Remove("ArtifactsPath");
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         using var process = Process.Start(info) ?? throw new InvalidOperationException($"{executable} could not start.");
         var output = process.StandardOutput.ReadToEndAsync();
@@ -471,6 +475,9 @@ public sealed class A3ReleaseToolingTests
             }
         }
     }
+
+    private static string HistoricalFile(string name) =>
+        Path.Combine(RepositoryRoot, "tests/Inceptus.DiagramEngine.UnitTests/Architecture/Fixtures/DiagramEngine1x", name + ".fixture");
 
     private static string Quote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
 

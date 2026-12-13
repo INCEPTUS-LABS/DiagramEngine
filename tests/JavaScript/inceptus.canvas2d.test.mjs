@@ -122,6 +122,7 @@ const modulePath = path.resolve(
     "src/Inceptus.DiagramEngine.Canvas2D/wwwroot/inceptus.canvas2d.js");
 const { createRenderer, createGraphicalExport } = await import(pathToFileURL(modulePath));
 
+
 test("graphical PNG uses a detached canvas, scale, white background and ordinary primitives", async () => {
     const created = [];
     const previous = document.createElement;
@@ -860,7 +861,7 @@ test("failed content validation preserves pixels and requires a new full replace
     renderer.dispose();
 });
 
-for (const superseding of ["content", "resize", "dpr", "dispose"]) {
+for (const superseding of ["content", "resize", "dpr", "hosting presentation", "dispose"]) {
     test(`late full upload cannot install or draw after ${superseding}`, async () => {
         const renderer = createRenderer("canvas");
         await renderer.initialize(cacheSurface, [{ reference: "slow", uri: "/slow.png" }], [], null);
@@ -872,6 +873,8 @@ for (const superseding of ["content", "resize", "dpr", "dispose"]) {
         if (superseding === "content") {
             assert.equal((await renderer.render(content(2, 3))).succeeded, true);
             assert.equal(renderer.renderViewport(viewport(2, 4, 52)).succeeded, true);
+        } else if (superseding === "hosting presentation") {
+            canvas[Symbol.for("inceptus.canvas2d.hostingPresentationVersion")] = 45;
         } else if (superseding === "dispose") {
             renderer.dispose();
         } else {
@@ -889,6 +892,7 @@ for (const superseding of ["content", "resize", "dpr", "dispose"]) {
             assert.equal(renderer.renderViewport(viewport(3, 6)).succeeded, true);
         }
         renderer.dispose();
+        delete canvas[Symbol.for("inceptus.canvas2d.hostingPresentationVersion")];
     });
 }
 

@@ -1,4 +1,15 @@
 <Project>
+  <Target Name="ConstrainDiagramEnginePackageDependencies" AfterTargets="_GetProjectReferenceVersions"
+          Condition="'$(IsPackable)' == 'true' And '@(PublicationBaselinePackage->WithMetadataValue('Identity', '$(PackageId)'))' != ''">
+    <Error Condition="'%(_ProjectReferencesWithVersions.Identity)' != '' And '%(_ProjectReferencesWithVersions.ProjectVersion)' != '$(PackageVersion)'"
+           Text="Project reference %(_ProjectReferencesWithVersions.Identity) must match package version $(PackageVersion)." />
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)">
+        <ProjectVersion>[$(PackageVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
+
   <!-- Evaluate after each project declares packability; Demo and tests remain unpackaged. -->
   <PropertyGroup Condition="'$(IsPackable)' == 'true'">
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -23,6 +34,10 @@
       <Version ParameterType="System.String" Required="true" />
       <PackageId ParameterType="System.String" Required="true" />
       <PublicationBaseline ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <VersionFile ParameterType="System.String" />
+      <PackageVersion ParameterType="System.String" />
+      <LocalQualificationReceipt ParameterType="System.String" />
+      <LocalQualificationReceiptSha256 ParameterType="System.String" />
       <ReleaseNotes ParameterType="System.String" Output="true" />
     </ParameterGroup>
     <Task>
@@ -30,12 +45,16 @@
       <Using Namespace="System.Linq" />
       <Using Namespace="System.Text.RegularExpressions" />
       <Using Namespace="System.Text" />
+      <Using Namespace="System.Xml" />
+      <Using Namespace="System.Globalization" />
+      <Using Namespace="System.Security.Cryptography" />
       <Code Type="Fragment" Language="cs"><![CDATA[
         System.Version current;
         var family = new[] { "Inceptus.DiagramEngine.Contracts", "Inceptus.DiagramEngine.Runtime", "Inceptus.DiagramEngine.Bpmn",
-            "Inceptus.DiagramEngine.Organizational", "Inceptus.DiagramEngine.Canvas2D", "Inceptus.DiagramEngine.Bpmn.Blazor", "Inceptus.Bpmn.Integration" };
+            "Inceptus.DiagramEngine.Organizational", "Inceptus.DiagramEngine.Canvas2D", "Inceptus.DiagramEngine.Blazor", "Inceptus.Bpmn.Integration" };
+        var transition = new System.Version(2, 0, 0);
         if (!Regex.IsMatch(Version, @"^[0-9]+\.[0-9]+\.[0-9]+$") || !System.Version.TryParse(Version, out current)
-            || current < new System.Version(1, 0, 0)
+            || current < transition
             || !PublicationBaseline.Select(item => item.ItemSpec).OrderBy(id => id, StringComparer.Ordinal)
                 .SequenceEqual(family.OrderBy(id => id, StringComparer.Ordinal))
             || !PublicationBaseline.Any(item => item.ItemSpec == PackageId))
@@ -43,19 +62,162 @@
             Log.LogError("Invalid or inconsistent publication baseline for {0}.", Version);
             return false;
         }
-        var initial = PublicationBaseline.Any(item => item.GetMetadata("State") == "NeverPublished");
+        bool Shape(XmlElement element, string name, string attributes, params string[] children)
+        {
+            return element != null && element.Name == name && element.NamespaceURI == ""
+                && element.Attributes.Cast<XmlAttribute>().Select(attribute => attribute.Name).OrderBy(value => value, StringComparer.Ordinal)
+                    .SequenceEqual(attributes.Split(' ').OrderBy(value => value, StringComparer.Ordinal))
+                && element.ChildNodes.Cast<XmlNode>().All(node => node is XmlElement)
+                && element.ChildNodes.Cast<XmlNode>().Select(node => node.Name).OrderBy(value => value, StringComparer.Ordinal)
+                    .SequenceEqual(children.OrderBy(value => value, StringComparer.Ordinal));
+        }
+
+        XmlElement ReadRoot(TextReader stream)
+        {
+            var document = new XmlDocument { XmlResolver = null };
+            using (var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
+            {
+                document.Load(reader);
+            }
+            return document.DocumentElement;
+        }
+
+        XmlElement committedProperties;
+        using (var props = File.OpenText(VersionFile)) committedProperties = ReadRoot(props);
+        var recordedVersion = committedProperties.SelectNodes("PropertyGroup/Version");
+        var recordedPolicy = committedProperties.SelectNodes("PropertyGroup/Public2xFirstVersion");
+        if (recordedVersion.Count != 1 || recordedVersion[0].InnerText != Version || PackageVersion != Version
+            || recordedPolicy.Count != 1 || (recordedPolicy[0].InnerText != "2.0.0" && recordedPolicy[0].InnerText != "2.0.1"))
+        {
+            Log.LogError("Package version or Public2xFirstVersion differs from the supported committed source policy.");
+            return false;
+        }
+        var firstPublic = System.Version.Parse(recordedPolicy[0].InnerText);
+        var recordedRows = committedProperties.SelectNodes("ItemGroup/PublicationBaselinePackage").OfType<XmlElement>().ToArray();
+        if (recordedRows.Length != family.Length || PublicationBaseline.Any(item => recordedRows.Count(row =>
+            row.GetAttribute("Include") == item.ItemSpec && row.GetAttribute("State") == item.GetMetadata("State")
+            && row.GetAttribute("PublishedVersion") == item.GetMetadata("PublishedVersion")) != 1))
+        {
+            Log.LogError("Evaluated publication baseline differs from Directory.Build.props.");
+            return false;
+        }
+        var local = !string.IsNullOrEmpty(LocalQualificationReceipt) || !string.IsNullOrEmpty(LocalQualificationReceiptSha256);
+        if (local)
+        {
+            bool ValidateLocalQualification()
+            {
+                if (Version != "2.0.1" || PackageVersion != Version || string.IsNullOrWhiteSpace(LocalQualificationReceipt)
+                    || !Regex.IsMatch(LocalQualificationReceiptSha256 ?? "", @"\A[0-9a-f]{64}\z"))
+                {
+                    return false;
+                }
+                var policyPath = Path.Combine(Path.GetDirectoryName(VersionFile), "eng", "development", "LocalQualification201.xml");
+                XmlElement policy;
+                using (var stream = File.OpenText(policyPath)) policy = ReadRoot(stream);
+                if (!Shape(policy, "LocalQualification201",
+                    "CandidateVersion CorrectedSourceCommit PredecessorVersion PredecessorCommit ManifestSha256 FeedReadbackSha256")
+                    || policy.GetAttribute("CandidateVersion") != Version || policy.GetAttribute("PredecessorVersion") != "2.0.0"
+                    || !Regex.IsMatch(policy.GetAttribute("CorrectedSourceCommit"), @"\A[0-9a-f]{40}\z")
+                    || !Regex.IsMatch(policy.GetAttribute("PredecessorCommit"), @"\A[0-9a-f]{40}\z")
+                    || !Regex.IsMatch(policy.GetAttribute("ManifestSha256"), @"\A[0-9a-f]{64}\z")
+                    || !Regex.IsMatch(policy.GetAttribute("FeedReadbackSha256"), @"\A[0-9a-f]{64}\z")) return false;
+                var bytes = File.ReadAllBytes(LocalQualificationReceipt);
+                using (var sha256 = SHA256.Create())
+                {
+                    var digest = BitConverter.ToString(sha256.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+                    if (digest != LocalQualificationReceiptSha256) return false;
+                }
+                XmlElement root;
+                var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+                using (var reader = new StringReader(utf8.GetString(bytes).TrimStart('\uFEFF'))) root = ReadRoot(reader);
+                if (!Shape(root, "LocalQualificationReceipt", "SchemaVersion Kind CandidateVersion CorrectedSourceCommit", "Predecessor", "Preflight")
+                    || root.GetAttribute("SchemaVersion") != "1" || root.GetAttribute("Kind") != "LOCAL"
+                    || root.GetAttribute("CandidateVersion") != Version
+                    || root.GetAttribute("CorrectedSourceCommit") != policy.GetAttribute("CorrectedSourceCommit"))
+                {
+                    return false;
+                }
+                var predecessor = root["Predecessor"];
+                if (!Shape(predecessor, "Predecessor", "Version ArtifactKind Commit ManifestSha256 FeedReadbackSha256", Enumerable.Repeat("Archive", 14).ToArray())
+                    || predecessor.GetAttribute("Version") != "2.0.0" || predecessor.GetAttribute("ArtifactKind") != "LOCAL"
+                    || predecessor.GetAttribute("Commit") != policy.GetAttribute("PredecessorCommit")
+                    || predecessor.GetAttribute("ManifestSha256") != policy.GetAttribute("ManifestSha256")
+                    || predecessor.GetAttribute("FeedReadbackSha256") != policy.GetAttribute("FeedReadbackSha256"))
+                {
+                    return false;
+                }
+                var archives = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+                foreach (XmlElement archive in predecessor.ChildNodes)
+                {
+                    var id = archive.GetAttribute("PackageId");
+                    var kind = archive.GetAttribute("Kind");
+                    if (!Shape(archive, "Archive", "PackageId Kind Sha256") || !family.Contains(id)
+                        || (kind != "nupkg" && kind != "snupkg") || !archives.Add(id + "/" + kind)
+                        || !Regex.IsMatch(archive.GetAttribute("Sha256"), @"\A[0-9a-f]{64}\z"))
+                    {
+                        return false;
+                    }
+                }
+                var preflight = root["Preflight"];
+                DateTimeOffset verified;
+                if (!Shape(preflight, "Preflight", "VerifiedUtc OfficialCandidateBoundary LocalCandidateArchiveCount", Enumerable.Repeat("OfficialIndex", 8).ToArray())
+                    || !DateTimeOffset.TryParseExact(preflight.GetAttribute("VerifiedUtc"), "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out verified)
+                    || preflight.GetAttribute("OfficialCandidateBoundary") != "2.0.0" || preflight.GetAttribute("LocalCandidateArchiveCount") != "0")
+                {
+                    return false;
+                }
+                var indexes = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+                foreach (XmlElement index in preflight.ChildNodes)
+                {
+                    var id = index.GetAttribute("PackageId");
+                    var genericBlazor = id == "Inceptus.DiagramEngine.Blazor";
+                    if (!Shape(index, "OfficialIndex", "PackageId HttpStatus LatestStableVersion")
+                        || (!family.Contains(id) && id != "Inceptus.DiagramEngine.Bpmn.Blazor") || !indexes.Add(id)
+                        || index.GetAttribute("HttpStatus") != (genericBlazor ? "404" : "200")
+                        || index.GetAttribute("LatestStableVersion") != (genericBlazor ? "" : "1.2.0"))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            try
+            {
+                if (!ValidateLocalQualification())
+                {
+                    Log.LogError("Invalid LOCAL qualification receipt, SHA-256 or candidate version for {0}.", PackageId);
+                    return false;
+                }
+            }
+            catch (Exception exception) when (exception is IOException || exception is XmlException || exception is ArgumentException || exception is UnauthorizedAccessException)
+            {
+                Log.LogError("Could not read LOCAL qualification receipt for {0}: {1}", PackageId, exception.Message);
+                return false;
+            }
+        }
+        var officialBoundary = local ? transition : current;
+        var firstVersion = local ? transition : firstPublic;
+        var initial = officialBoundary == firstVersion;
+        var firstPublicPatch = initial && !local && firstPublic > transition;
+        if (officialBoundary < firstVersion)
+        {
+            Log.LogError("Candidate precedes the recorded PUBLIC series.");
+            return false;
+        }
         var predecessors = new System.Collections.Generic.List<string>();
         foreach (var item in PublicationBaseline)
         {
             var state = item.GetMetadata("State");
             var previous = item.GetMetadata("PublishedVersion");
             System.Version parsed;
-            var valid = state == "NeverPublished"
-                ? Version == "1.0.0" && item.ItemSpec != "Inceptus.Bpmn.Integration" && previous.Length == 0
+            var firstPackage = initial && item.ItemSpec == "Inceptus.DiagramEngine.Blazor";
+            var valid = firstPackage
+                ? state == "NeverPublished" && previous.Length == 0
                 : state == "Published" && Regex.IsMatch(previous, @"^[0-9]+\.[0-9]+\.[0-9]+$")
-                    && System.Version.TryParse(previous, out parsed) && parsed < current
-                    && (initial ? item.ItemSpec == "Inceptus.Bpmn.Integration" && parsed < new System.Version(1, 0, 0)
-                        : parsed >= new System.Version(1, 0, 0));
+                    && System.Version.TryParse(previous, out parsed) && parsed < officialBoundary
+                    && (!(local || firstPublicPatch) || previous == "1.2.0")
+                    && parsed >= (initial ? new System.Version(1, 0, 0) : firstVersion);
             if (!valid)
             {
                 Log.LogError("Invalid publication baseline for {0}.", item.ItemSpec);
@@ -63,20 +225,22 @@
             }
             if (state == "Published") predecessors.Add(previous);
         }
-        if (initial ? predecessors.Count != 1 : predecessors.Distinct(StringComparer.Ordinal).Count() != 1)
+        if (predecessors.Distinct(StringComparer.Ordinal).Count() != 1)
         {
             Log.LogError("Invalid or inconsistent publication baseline for {0}.", Version);
             return false;
         }
         var packageBaseline = PublicationBaseline.Single(item => item.ItemSpec == PackageId);
-        var neverPublished = packageBaseline.GetMetadata("State") == "NeverPublished";
-        var baseline = neverPublished ? null : System.Version.Parse(packageBaseline.GetMetadata("PublishedVersion"));
+        var neverPublished = !local && !firstPublicPatch && packageBaseline.GetMetadata("State") == "NeverPublished";
+        var baseline = local ? transition : firstPublicPatch ? new System.Version(1, 2, 0)
+            : neverPublished ? null : System.Version.Parse(packageBaseline.GetMetadata("PublishedVersion"));
         // The release workflow uses stable three-component versions. Keep section order and Markdown.
         // XML metadata normalizes line endings; the packaged historical file remains unchanged.
         var text = File.ReadAllText(NotesFile).Replace("\r\n", "\n").Replace("\r", "\n");
         var headings = Regex.Matches(text,
             @"(?m)^##[ \t]+(?<version>[0-9]+\.[^\s]+)(?:[ \t]+[^\n]*)?$");
         var selectedVersions = new System.Collections.Generic.HashSet<System.Version>();
+        var selectedOrder = new System.Collections.Generic.List<System.Version>();
         var notes = new StringBuilder();
         foreach (Match heading in headings)
         {
@@ -96,6 +260,7 @@
                 Log.LogError("Missing, empty or ambiguous release notes section: {0}.", value);
                 return false;
             }
+            selectedOrder.Add(sectionVersion);
             notes.Append(text.Substring(heading.Index, end - heading.Index));
         }
         ReleaseNotes = notes.ToString().TrimEnd();
@@ -104,6 +269,12 @@
             Log.LogError("Cumulative release notes must include version {0} and contain between 1 and 35000 characters; found {1}.", Version, ReleaseNotes.Length);
             return false;
         }
+        if (firstPublicPatch && !selectedOrder.SequenceEqual(new[] { firstPublic, transition }))
+        {
+            Log.LogError("The first PUBLIC 2.x notes must contain exactly sections 2.0.1 and 2.0.0 in that order.");
+            return false;
+        }
+        if (local) Log.LogMessage(MessageImportance.High, "LOCAL qualification {0} {1} receipt SHA-256 {2}", PackageId, Version, LocalQualificationReceiptSha256);
       ]]></Code>
     </Task>
   </UsingTask>
@@ -111,7 +282,9 @@
   <!-- Run for pack with or without a build, before NuGet reads PackageReleaseNotes. -->
   <Target Name="SetPackageReleaseNotes" BeforeTargets="GenerateNuspec" Condition="'$(IsPackable)' == 'true'">
     <ExtractPackageReleaseNotes NotesFile="$(MSBuildThisFileDirectory)RELEASE-NOTES.md" Version="$(Version)"
-        PackageId="$(PackageId)" PublicationBaseline="@(PublicationBaselinePackage)">
+        PackageId="$(PackageId)" PublicationBaseline="@(PublicationBaselinePackage)"
+        VersionFile="$(MSBuildThisFileDirectory)Directory.Build.props" PackageVersion="$(PackageVersion)"
+        LocalQualificationReceipt="$(LocalQualificationReceipt)" LocalQualificationReceiptSha256="$(LocalQualificationReceiptSha256)">
       <Output TaskParameter="ReleaseNotes" PropertyName="PackageReleaseNotes" />
     </ExtractPackageReleaseNotes>
   </Target>

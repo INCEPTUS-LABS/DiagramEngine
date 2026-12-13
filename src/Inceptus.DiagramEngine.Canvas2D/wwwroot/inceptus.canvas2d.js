@@ -288,6 +288,8 @@ class Renderer {
         this.#contentVersion = frame.contentVersion;
         this.#presentationVersion = frame.presentationVersion;
         const epoch = ++this.#operationEpoch;
+        const hostingPresentationKey = Symbol.for("inceptus.canvas2d.hostingPresentationVersion");
+        const hostingVersion = this.#canvas[hostingPresentationKey];
         this.#decorationPreparation?.cancel();
         this.#contentReady = false;
         if (!frame.items.every(validItemPaint)) {
@@ -303,6 +305,7 @@ class Renderer {
             ? frame.items.concat(frame.presentationItems.map(entry => entry.item)) : frame.items;
         const prepared = await this.#prepareImages(items, frame.decorationResources, epoch, frame.contentVersion);
         if (this.#disposed || epoch !== this.#operationEpoch ||
+            hostingVersion !== this.#canvas[hostingPresentationKey] ||
             (frame.decorationResources && frame.contentVersion <= this.#cancelledDecorationContentVersion)) {
             this.#releaseDecorationEntries(prepared.images, new Set(this.#decorationImages.values()));
             return failure("CANVAS2D_RENDERER_RENDERING_FAILED", "Canvas2DRenderFrame");

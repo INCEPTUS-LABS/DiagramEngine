@@ -19,7 +19,8 @@ public sealed class ToolboxPlacementRegistration
         ToolboxItemId toolboxItemId,
         IToolboxPlacementCommandFactory commandFactory,
         IToolboxPlacementCandidateProvider? candidateProvider,
-        IToolboxPlacementPreviewProvider? previewProvider)
+        IToolboxPlacementPreviewProvider? previewProvider,
+        bool supportsGrid = false)
     {
         ArgumentNullException.ThrowIfNull(toolboxItemId);
         ArgumentNullException.ThrowIfNull(commandFactory);
@@ -28,6 +29,7 @@ public sealed class ToolboxPlacementRegistration
         CommandFactory = commandFactory;
         CandidateProvider = candidateProvider;
         PreviewProvider = previewProvider;
+        SupportsGrid = supportsGrid;
     }
 
     public ToolboxItemId ToolboxItemId { get; }
@@ -37,4 +39,5 @@ public sealed class ToolboxPlacementRegistration
     public IToolboxPlacementCandidateProvider? CandidateProvider { get; }
 
     public IToolboxPlacementPreviewProvider? PreviewProvider { get; }
+    public bool SupportsGrid { get; }
 }

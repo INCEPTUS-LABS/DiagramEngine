@@ -1,5 +1,4 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -445,7 +444,7 @@ public sealed class PhaseN2AnchorConnectionCreationIntegrationTests
             RoutedEndpoints(harness).Target);
 
         var endpoints = RoutedEndpoints(harness);
-        await BpmnModelerTestComposition.SetRoutingTypeAsync(harness.Placement.Session,
+        await NativeBpmnTestPipeline.SetRoutingTypeAsync(harness.Placement.Session,
             harness.FlowVisualId, ConnectorRoutingType.Manual);
         var routeHistory = harness.State.HistoryStatus;
         var addedBend = new PointD(
@@ -462,7 +461,7 @@ public sealed class PhaseN2AnchorConnectionCreationIntegrationTests
         AssertFlowStillBound(harness, stableRelationship);
         Assert.Equal(
             new[] { endpoints.Source, addedBend, endpoints.Target }.AsEnumerable(),
-            BpmnModelerTestComposition.SavedRoute(harness.Document, harness.FlowVisualId).Path.AsEnumerable());
+            NativeBpmnTestPipeline.SavedRoute(harness.Document, harness.FlowVisualId).Path.AsEnumerable());
 
         var movedBend = addedBend + new VectorD(25d, 30d);
         var moveBend = await harness.Placement.Session.ExecuteAsync(
@@ -476,7 +475,7 @@ public sealed class PhaseN2AnchorConnectionCreationIntegrationTests
         AssertFlowStillBound(harness, stableRelationship);
         Assert.Equal(
             new[] { endpoints.Source, movedBend, endpoints.Target }.AsEnumerable(),
-            BpmnModelerTestComposition.SavedRoute(harness.Document, harness.FlowVisualId).Path.AsEnumerable());
+            NativeBpmnTestPipeline.SavedRoute(harness.Document, harness.FlowVisualId).Path.AsEnumerable());
 
         var deleteBend = await harness.Placement.Session.ExecuteAsync(
             new UpdateConnectionRouteCommand(
@@ -488,7 +487,7 @@ public sealed class PhaseN2AnchorConnectionCreationIntegrationTests
         await harness.Placement.WaitForIdleAsync();
         AssertFlowStillBound(harness, stableRelationship);
         Assert.Empty(FlowVisual(harness).Route);
-        Assert.Empty(BpmnModelerTestComposition.SavedRoute(harness.Document, harness.FlowVisualId).ManualDefinition!.Value);
+        Assert.Empty(NativeBpmnTestPipeline.SavedRoute(harness.Document, harness.FlowVisualId).ManualDefinition!.Value);
         Assert.Equal(routeHistory.EntryCount + 3, harness.State.HistoryStatus.EntryCount);
         var editedEdge = Assert.Single(harness.State.ProjectedGraph!.Edges,
             item => item.Source.SemanticElementId == harness.FlowRelationshipId);
@@ -496,21 +495,22 @@ public sealed class PhaseN2AnchorConnectionCreationIntegrationTests
             item.Id == Canvas2DSceneObjectIdentity.ForProjected(
                 editedEdge.Id,
                 "connector-target-arrow"));
-        Assert.True(DocumentCanvasPropertySnapshot.TryCreate(
-            harness.Document,
-            harness.FlowVisualId,
-            harness.Placement.Composition.PropertiesSchemaCatalog,
-            out var properties));
+        var inspectedRelationship = harness.Document.SemanticModel.Relationships.Single(r => r.Id == harness.FlowRelationshipId);
+        Assert.Equal(BpmnSemanticTypes.SequenceFlow, inspectedRelationship.TypeId);
+        Assert.Equal(harness.SourceSemanticId, inspectedRelationship.SourceId);
+        Assert.Equal(harness.TargetSemanticId, inspectedRelationship.TargetId);
+        var target = new Inceptus.DiagramEngine.Contracts.Hosting.TargetRef.Visual(harness.FlowVisualId,
+            harness.FlowRelationshipId, Inceptus.DiagramEngine.Contracts.Hosting.SemanticOwnerKind.Relationship);
+        var context = new Inceptus.DiagramEngine.Contracts.Hosting.NativeActionContext(harness.Document, [target], null,
+            harness.State.PresentationContext, [target], Inceptus.DiagramEngine.Contracts.Hosting.NativeAccessMode.Editable, null, null);
+        var properties = Assert.Single(harness.Placement.Composition.Contributions.NativeProperties).Policy.Inspect(context,
+            new Inceptus.DiagramEngine.Contracts.Hosting.PropertyTarget.Native(target));
         Assert.NotNull(properties);
-        Assert.True(properties.IsConnector);
-        Assert.Equal(BpmnSemanticTypes.SequenceFlow, properties.TypeId);
-        Assert.Equal(harness.SourceSemanticId, properties.SourceId);
-        Assert.Equal(harness.TargetSemanticId, properties.TargetId);
-        Assert.NotNull(properties.LabelPlacement);
-        var nameField = Assert.Single(properties.DataFields);
-        Assert.Equal(BpmnSemanticProperties.Name, nameField.Definition.SemanticPropertyKey);
-        Assert.True(nameField.CanEdit);
-        Assert.Equal(string.Empty, nameField.EditorValue);
+        var nameField = Assert.Single(properties.Fields, f => f.Id == "name");
+        Assert.False(nameField.ReadOnly);
+        Assert.Equal(string.Empty, nameField.Value!.TextValue);
+        Assert.Contains(properties.SupportedPatchGroups, g => g.Id == "connector-name-routing");
+
     }
 
     [Fact]
@@ -1360,11 +1360,9 @@ public sealed class PhaseN2AnchorConnectionCreationIntegrationTests
         await using var placement = await PlacementHarness.CreateAsync(
             identities: new SequenceIdentityProvider(nodeIdentity));
         var taskItem = placement.Item(BpmnSemanticTypes.Task);
-        Assert.True(placement.Selection.Select(taskItem.ItemId));
         var scene = Assert.IsType<Canvas2DScene>(
             placement.Session.CaptureState().CurrentScene);
-        var placed = await placement.Controller.TryPlaceAtCssPointAsync(
-            placement.Session,
+        var placed = await placement.PlaceAsync(taskItem.ItemId,
             scene.ViewportTransform.TransformPoint(new PointD(1120d, 260d)));
         Assert.True(placed.IsCommitted);
         await placement.WaitForIdleAsync();
@@ -1736,12 +1734,10 @@ public sealed class PhaseN2AnchorConnectionCreationIntegrationTests
         PointD center)
     {
         var item = placement.Item(semanticTypeId);
-        Assert.True(placement.Selection.Select(item.ItemId));
         var cssPoint = Assert.IsType<Canvas2DScene>(
                 placement.Session.CaptureState().CurrentScene)
             .ViewportTransform.TransformPoint(center);
-        var result = await placement.Controller.TryPlaceAtCssPointAsync(
-            placement.Session,
+        var result = await placement.PlaceAsync(item.ItemId,
             cssPoint);
         Assert.True(result.IsCommitted);
         await placement.WaitForIdleAsync();
@@ -2137,12 +2133,10 @@ public sealed class PhaseN2AnchorConnectionCreationIntegrationTests
             PointD center)
         {
             var item = placement.Item(semanticTypeId);
-            Assert.True(placement.Selection.Select(item.ItemId));
             var cssPoint = Assert.IsType<Canvas2DScene>(
                     placement.Session.CaptureState().CurrentScene)
                 .ViewportTransform.TransformPoint(center);
-            var result = await placement.Controller.TryPlaceAtCssPointAsync(
-                placement.Session,
+            var result = await placement.PlaceAsync(item.ItemId,
                 cssPoint);
             Assert.True(result.IsCommitted);
             await placement.WaitForIdleAsync();

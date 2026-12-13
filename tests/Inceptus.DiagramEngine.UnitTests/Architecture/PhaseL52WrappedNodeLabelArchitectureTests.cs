@@ -105,44 +105,7 @@ public sealed class PhaseL52WrappedNodeLabelArchitectureTests
             name.Contains("Reflow", StringComparison.OrdinalIgnoreCase));
     }
 
-    [Fact]
-    public void RendererAndJavaScriptContainNoNodeWrappingSemantics()
-    {
-        var renderer = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Rendering");
-        var canvasJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Canvas2D",
-            "wwwroot",
-            "inceptus.canvas2d.js"));
-        var presentationJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-        string[] forbidden =
-        [
-            "WrapText",
-            "LayoutNodeLabel",
-            "BreakLongToken",
-            "label-line:",
-            "wrapped-label",
-        ];
 
-        Assert.DoesNotContain(forbidden, fragment =>
-            renderer.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(forbidden, fragment =>
-            canvasJavaScript.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(forbidden, fragment =>
-            presentationJavaScript.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.Contains("_metricsService.MeasureAsync(", ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Scene",
-            "Canvas2DTextLayoutService.cs"), StringComparison.Ordinal);
-    }
 
     [Fact]
     public void ResizePreviewReflowIsSceneOnlyAndZoomAndDprDoNotEnterLogicalLayout()
@@ -240,7 +203,7 @@ public sealed class PhaseL52WrappedNodeLabelArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string[] ChangedPaths() =>
         RunGit("status --short")

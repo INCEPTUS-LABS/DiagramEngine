@@ -1,4 +1,5 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
@@ -81,7 +82,7 @@ public sealed class GatewayLabelContinuityIntegrationTests
     [MemberData(nameof(GatewaysAndZooms))]
     public async Task BodyMovesAndZoneResizesWithVisiblePreviewAndOneExactHistoryCommit(string type, double zoom)
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var test = await Fixture.CreateAsync(composition);
         var label = await SelectLabelAsync(test, type, zoom);
         var before = test.State;

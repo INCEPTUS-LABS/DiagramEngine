@@ -1,4 +1,5 @@
 using Inceptus.DiagramEngine.Canvas2D.Scene;
+using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Contracts.Canvas2D;
 using Inceptus.DiagramEngine.Contracts.Geometry;
 using Inceptus.DiagramEngine.Contracts.Properties;
@@ -28,6 +29,11 @@ public sealed class Canvas2DSceneHitTestService
     public Canvas2DSceneHitTestResult? HitTestForHover(
         Canvas2DScene scene,
         PointD documentPoint) => HitTestCore(scene, documentPoint, forHover: true);
+
+    internal bool HasCompetingNodeLabelHit(Canvas2DScene scene, Canvas2DSceneItem target, PointD point) =>
+        target.Layer == Canvas2DSceneLayer.Label && scene.Items.Any(item =>
+            item.Id != target.Id && item.Layer == target.Layer && item.ZIndex == target.ZIndex &&
+            item.Metadata.ContainsKey(Canvas2DNodeLabelGestureMetadata.InteractionCapable) && IsHit(item, point));
 
     private Canvas2DSceneHitTestResult? HitTestCore(
         Canvas2DScene scene,

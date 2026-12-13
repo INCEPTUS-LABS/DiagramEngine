@@ -1,4 +1,3 @@
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
 using Inceptus.DiagramEngine.Canvas2D.Interaction;
 using Inceptus.DiagramEngine.Contracts.ConnectionCreation;
 using Inceptus.DiagramEngine.Contracts.Creation;
@@ -136,45 +135,7 @@ public sealed class PhaseN2AnchorConnectionCreationArchitectureTests
             Assert.DoesNotContain(token, scene, StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void BrowserBoundaryRemainsScalarAndIdentityProviderIsSharedWithN1()
-    {
-        var script = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-        string[] forbidden =
-        [
-            "BPMN",
-            "SequenceFlow",
-            "ConnectorAnchorRole",
-            "AnchorConnectionCreation",
-            "SemanticElementId",
-        ];
-        Assert.All(forbidden, token =>
-            Assert.DoesNotContain(token, script, StringComparison.OrdinalIgnoreCase));
 
-        var placement = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "ToolboxPlacementController.cs");
-        var composition = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasComposition.cs");
-        Assert.Contains("IDocumentCreationIdentityProvider", placement,
-            StringComparison.Ordinal);
-        Assert.Contains("IDocumentCreationIdentityProvider", composition,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("IToolboxPlacementIdentityProvider", placement,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("IToolboxPlacementIdentityProvider", composition,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain(typeof(DocumentCanvasHost).Assembly.GetTypes(), type =>
-            type.Name.Contains("ToolboxPlacementIdentityProvider", StringComparison.Ordinal));
-    }
 
     private static string ReadProductionDirectory(string project, string directory) =>
         string.Concat(Directory
@@ -189,7 +150,7 @@ public sealed class PhaseN2AnchorConnectionCreationArchitectureTests
         string project,
         string directory,
         string file) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, file));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, file));
 
     private static string RepositoryRoot
     {

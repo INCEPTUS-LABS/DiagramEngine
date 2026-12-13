@@ -1,7 +1,8 @@
+using Inceptus.DiagramEngine.Bpmn.Arrangement;
 using System.Diagnostics;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
+
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Contracts.Commands;
@@ -15,7 +16,7 @@ using Inceptus.DiagramEngine.Contracts.Semantics;
 using Inceptus.DiagramEngine.Contracts.Visuals;
 using Inceptus.DiagramEngine.Organizational.Profiles;
 using Inceptus.DiagramEngine.Runtime.Documents;
-using HostHarness = Inceptus.DiagramEngine.IntegrationTests.PhaseM31BpmnPropertiesIntegrationTests.HostHarness;
+
 
 namespace Inceptus.DiagramEngine.IntegrationTests;
 
@@ -27,8 +28,8 @@ public sealed class PhaseA23AutoArrangeIntegrationTests
     public async Task A23ProductionArrangeLanesMessagesBoundaryCycleHistoryAndNativeReopen(double zoom)
     {
         var (initial, flows) = await Fixture();
-        var composition = await new BpmnModelerCompositionFactory(initialDocument: initial).CreateAsync();
-        await using var host = await HostHarness.CreateAsync(composition);
+        var composition = await NativeBpmnTestPipeline.CreateAsync(initial);
+        await using var host = await NativeSessionFixture.CreateAsync(composition);
         var document = host.Composition.Document;
         foreach (var flow in flows)
         {
@@ -47,8 +48,15 @@ public sealed class PhaseA23AutoArrangeIntegrationTests
         if (fixturePath is not null && zoom == 1) File.WriteAllBytes(fixturePath, NativeDocumentSerializer.Export(before).ToArray());
         await host.Session.UpdateViewportAsync(new Inceptus.DiagramEngine.Contracts.EditorState.ViewportSnapshot(zoom, default));
         await host.Session.WaitForIdleAsync();
+        async Task<Inceptus.DiagramEngine.Contracts.History.HistoryOperationResult> ArrangeAsync()
+        {
+            var plan = BpmnAutoArrangePlanner.Plan(document.CaptureSnapshot(), [host.State.ActiveScopeId], host.Session.GridSettings);
+            var arranged = await host.Session.ExecuteAsync(new BpmnAutoArrangeCommand(plan));
+            await host.IdleAsync();
+            return arranged;
+        }
         var timer = Stopwatch.StartNew();
-        var result = await host.Host.AutoArrangeAsync();
+        var result = await ArrangeAsync();
         timer.Stop();
         Assert.NotNull(result);
         Assert.True(result.IsCommitted, string.Join("; ", result.Diagnostics.Select(diagnostic => diagnostic.Message)));
@@ -61,24 +69,23 @@ public sealed class PhaseA23AutoArrangeIntegrationTests
         Assert.Equal(before.VisualModel.ProfileElementPresentations.AsEnumerable(), after.VisualModel.ProfileElementPresentations);
         Assert.All(after.VisualModel.EnumerateConnectorRoutingRecords(), record => Assert.Equal(ConnectorRoutingOutcome.Path, record.Outcome));
         Assert.Single(host.Scene.Items, item => item.Geometry.Content == "Company A");
-        Assert.True((await host.Host.AutoArrangeAsync())!.Succeeded);
+        Assert.True((await ArrangeAsync())!.Succeeded);
         Assert.Same(after, document.CaptureSnapshot());
-        await host.Host.UndoAsync();
+        await host.UndoAsync();
         Assert.Equal(before.VisualModel.VisualStates.AsEnumerable(), document.CaptureSnapshot().VisualModel.VisualStates);
         Assert.Equal(before.VisualModel.RoutingScopes!.Value.AsEnumerable(), document.CaptureSnapshot().VisualModel.RoutingScopes!.Value);
-        await host.Host.RedoAsync();
+        await host.RedoAsync();
         Assert.Equal(after.VisualModel.RoutingScopes!.Value.AsEnumerable(), document.CaptureSnapshot().VisualModel.RoutingScopes!.Value);
-        var exported = await host.Host.ExportNativeDocumentAsync();
-        Assert.True(exported.Succeeded);
-        var imported = NativeDocumentSerializer.Import(exported.Payload.AsMemory(), composition.Configuration.ConnectorAnchorPolicyProvider);
+        var exported = NativeDocumentSerializer.Export(document.CaptureSnapshot());
+        var imported = NativeDocumentSerializer.Import(exported.AsMemory(), composition.Configuration.ConnectorAnchorPolicyProvider);
         Assert.True(imported.Succeeded);
-        await using var reopened = await HostHarness.CreateAsync(await new BpmnModelerCompositionFactory(initialDocument: imported.Document!.CaptureSnapshot()).CreateAsync());
+        await using var reopened = await NativeSessionFixture.CreateAsync(await NativeBpmnTestPipeline.CreateAsync(imported.Document!.CaptureSnapshot()));
         Assert.Equal(after.VisualModel.RoutingScopes!.Value.AsEnumerable(), reopened.Composition.Document.CaptureSnapshot().VisualModel.RoutingScopes!.Value);
     }
 
     private static async Task<(DocumentSnapshot Snapshot, SemanticRelationshipSnapshot[] Flows)> Fixture()
     {
-        var original = (await BpmnPoolDemoStartupDocumentProvider.Instance.GetInitialDocumentAsync()).CaptureSnapshot();
+        var original = (await BpmnPoolDemoStartupDocumentProvider.GetInitialDocumentAsync()).CaptureSnapshot();
         var extra = new[] { ("start", BpmnSemanticTypes.StartEvent), ("split", BpmnSemanticTypes.ExclusiveGateway),
             ("branch", BpmnSemanticTypes.Task), ("merge", BpmnSemanticTypes.ExclusiveGateway), ("end", BpmnSemanticTypes.EndEvent),
             ("boundary", BpmnSemanticTypes.MessageBoundaryEvent) }.Select(item => new SemanticElementSnapshot(Id(item.Item1), item.Item2,

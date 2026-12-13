@@ -1,0 +1,5 @@
+@page "/viewer"
+@using Inceptus.DiagramEngine.Demo.Demo
+<Editor @key="Sample" Mode="DemoWorkspaceMode.ReadOnly" Sample="@Sample" />
+
+@code { [SupplyParameterFromQuery(Name = "sample")] public string? Sample { get; set; } }

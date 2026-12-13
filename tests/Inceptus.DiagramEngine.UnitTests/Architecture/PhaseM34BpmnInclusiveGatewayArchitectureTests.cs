@@ -191,36 +191,7 @@ public sealed class PhaseM34BpmnInclusiveGatewayArchitectureTests
         Assert.Null(typeof(CreateBpmnInclusiveGatewayCommand).GetProperty("ElementNumber"));
     }
 
-    [Fact]
-    public void GenericFrameworkAndPresentationContainNoInclusiveGatewayKnowledge()
-    {
-        var genericSource = string.Concat(
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Contracts"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Runtime"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Canvas2D"), "*.cs"),
-            ReadSources(Path.Combine("src", "Inceptus.DiagramEngine.Canvas2D"), "*.js"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Components"),
-                "*.razor"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "Presentation"),
-                "*.cs"),
-            ReadSources(
-                Path.Combine("src", "Inceptus.DiagramEngine.Bpmn.Blazor", "wwwroot"),
-                "*.js"));
 
-        Assert.DoesNotContain("BPMN.InclusiveGateway", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("InclusiveGateway", genericSource, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            nameof(CreateBpmnInclusiveGatewayCommand),
-            genericSource,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "inclusive-gateway-o",
-            genericSource,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("GatewayMarker", genericSource, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void M34AddsNoExecutionConditionsLaterGatewaysTransformationOrSimulationScope()

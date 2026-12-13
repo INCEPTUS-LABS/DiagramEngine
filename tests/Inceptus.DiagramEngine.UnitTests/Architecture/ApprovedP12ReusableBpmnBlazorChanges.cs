@@ -8,6 +8,7 @@ namespace Inceptus.DiagramEngine.UnitTests.Architecture;
 internal static class ApprovedP12ReusableBpmnBlazorChanges
 {
     internal static bool IsApprovedProjectPath(string path) => path is
+        "src/Inceptus.DiagramEngine.Demo/Inceptus.DiagramEngine.Demo.csproj" or
         "src/Inceptus.DiagramEngine.Blazor/Inceptus.DiagramEngine.Blazor.csproj" or
         "src/Inceptus.DiagramEngine.Bpmn.Blazor/Inceptus.DiagramEngine.Bpmn.Blazor.csproj" or
         "tests/Inceptus.DiagramEngine.IntegrationTests/Inceptus.DiagramEngine.IntegrationTests.csproj" or

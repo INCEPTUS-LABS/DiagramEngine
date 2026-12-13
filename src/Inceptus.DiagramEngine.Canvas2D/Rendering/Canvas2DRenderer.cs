@@ -11,7 +11,7 @@ namespace Inceptus.DiagramEngine.Canvas2D.Rendering;
 /// <summary>
 /// The single concrete version 1 graphics executor for one physical HTML canvas.
 /// </summary>
-public sealed class Canvas2DRenderer : ITextMetricsService, IAsyncDisposable
+public sealed partial class Canvas2DRenderer : ITextMetricsService, IAsyncDisposable
 {
     private const int TextMeasurementCacheCapacity = 2048;
     internal const string DecorationImageLoadFailed = "CANVAS2D_DECORATION_IMAGE_LOAD_FAILED";

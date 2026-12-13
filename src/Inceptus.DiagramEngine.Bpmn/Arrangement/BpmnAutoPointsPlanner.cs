@@ -48,6 +48,7 @@ public static class BpmnAutoPointsPlanner
             if (record.RoutingType == ConnectorRoutingType.Manual ||
                 !proposal.VisualModel.TryGetVisualState(record.VisualStateId, out var connector) ||
                 !proposal.SemanticModel.TryGetRelationship(connector!.SemanticElementId, out var flow) ||
+                connector.SourceAnchorId is null && connector.TargetAnchorId is null ||
                 flow!.SourceId != selected && flow.TargetId != selected) continue;
             if (!visuals.TryGetValue(flow.SourceId, out var source) || !visuals.TryGetValue(flow.TargetId, out var target) ||
                 !bounds.ContainsKey(flow.SourceId) || !bounds.ContainsKey(flow.TargetId)) return false;

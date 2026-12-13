@@ -11,6 +11,7 @@ internal static class Canvas2DNodeLabelGestureMetadata
     internal const string ResizeZoneKind = "inceptus.canvas2d:node-label-resize-zone";
     internal const string InteractionCapable =
         "inceptus.canvas2d:node-label-interaction-capable";
+    internal const string MoveOnly = "inceptus.canvas2d:node-label-move-only";
     internal const string TargetNodeSceneObjectId =
         "inceptus.canvas2d:node-label-target-node-scene-object-id";
     internal const string TargetLabelSceneObjectId =

@@ -1,8 +1,9 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Concurrent;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Rendering;
 using Inceptus.DiagramEngine.Canvas2D.Rendering.Interop;
@@ -140,7 +141,7 @@ public sealed class PhaseN80ProcessScopeIntegrationTests
     [Fact]
     public async Task RootAndNestedDocumentsRunThroughTheUnchangedEditingSessionPipeline()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var configuration = composition.Configuration;
         var rootBefore = composition.Document.CaptureSnapshot();
         var reconstructedRoot = RequireSuccess(DocumentReconstructor.Reconstruct(
@@ -592,7 +593,7 @@ public sealed class PhaseN80ProcessScopeIntegrationTests
         string canvasElementId)
     {
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [

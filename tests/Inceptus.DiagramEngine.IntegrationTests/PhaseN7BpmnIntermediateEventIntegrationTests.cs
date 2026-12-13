@@ -34,7 +34,7 @@ public sealed class PhaseN7BpmnIntermediateEventIntegrationTests
     public async Task CompleteN7VerticalSliceRunsThroughTheEditingSessionPipeline()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         await CreateChainAsync(harness);
         var document = harness.Composition.Document.CaptureSnapshot();
         var graph = Assert.IsType<ProjectedGraph>(harness.State.ProjectedGraph);
@@ -118,12 +118,12 @@ public sealed class PhaseN7BpmnIntermediateEventIntegrationTests
                 visual.Id == SignalCatchVisualId).Properties,
             out var storedOverride));
         Assert.Equal(labelOverride, storedOverride);
-        await harness.Host.UndoAsync();
+        await harness.UndoAsync();
         Assert.False(NodeLabelVisualOverride.TryRead(
             harness.Composition.Document.VisualModel.VisualStates.Single(visual =>
                 visual.Id == SignalCatchVisualId).Properties,
             out _));
-        await harness.Host.RedoAsync();
+        await harness.RedoAsync();
         Assert.True(NodeLabelVisualOverride.TryRead(
             harness.Composition.Document.VisualModel.VisualStates.Single(visual =>
                 visual.Id == SignalCatchVisualId).Properties,
@@ -163,7 +163,7 @@ public sealed class PhaseN7BpmnIntermediateEventIntegrationTests
         Assert.NotNull(harness.State.CurrentScene);
         Assert.NotNull(harness.State.RoutingResult);
 
-        var validation = Assert.IsType<ValidationSnapshot>(await harness.Host.ValidateAsync());
+        var validation = Assert.IsType<ValidationSnapshot>(harness.Validate());
         Assert.Contains(validation.Issues, issue =>
             issue.Code == BpmnModelValidationCodes.NodeUnreachableFromStart &&
             issue.Message.StartsWith("Message Throw Event", StringComparison.Ordinal));
@@ -179,7 +179,7 @@ public sealed class PhaseN7BpmnIntermediateEventIntegrationTests
     public async Task DeleteUndoRedoCascadesEveryN7EventAndItsIncidentFlowsExactly()
     {
         await using var harness =
-            await PhaseM31BpmnPropertiesIntegrationTests.HostHarness.CreateAsync();
+            await NativeSessionFixture.CreateAsync();
         await CreateChainAsync(harness);
         var rows = new[]
         {
@@ -210,21 +210,21 @@ public sealed class PhaseN7BpmnIntermediateEventIntegrationTests
             Assert.DoesNotContain(afterDelete.SemanticModel.Relationships, relationship =>
                 incidentIds.Contains(relationship.Id));
 
-            await harness.Host.UndoAsync();
+            await harness.UndoAsync();
             var restored = harness.Composition.Document.CaptureSnapshot();
             AssertAuthoritativeStateEqual(before, restored);
-            await harness.Host.RedoAsync();
+            await harness.RedoAsync();
             Assert.False(harness.Composition.Document.SemanticModel.TryGetElement(
                 elementId,
                 out _));
-            await harness.Host.UndoAsync();
+            await harness.UndoAsync();
             AssertAuthoritativeStateEqual(before,
                 harness.Composition.Document.CaptureSnapshot());
         }
     }
 
     private static async Task CreateChainAsync(
-        PhaseM31BpmnPropertiesIntegrationTests.HostHarness harness)
+        NativeSessionFixture harness)
     {
         var documentId = harness.Composition.Document.DocumentId;
         await ExecuteAsync(harness, revision => new CreateBpmnTaskCommand(
@@ -305,7 +305,7 @@ public sealed class PhaseN7BpmnIntermediateEventIntegrationTests
     }
 
     private static async Task ExecuteAsync(
-        PhaseM31BpmnPropertiesIntegrationTests.HostHarness harness,
+        NativeSessionFixture harness,
         Func<DocumentRevision, ICommand> command)
     {
         var result = await harness.Session.ExecuteAsync(command(

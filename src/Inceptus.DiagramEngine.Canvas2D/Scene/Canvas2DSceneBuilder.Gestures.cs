@@ -368,6 +368,7 @@ public sealed partial class Canvas2DSceneBuilder
                      HasBooleanMetadata(
                          item,
                          Canvas2DNodeLabelGestureMetadata.InteractionCapable) &&
+                     !HasBooleanMetadata(item, Canvas2DNodeLabelGestureMetadata.MoveOnly) &&
                      TryGetTextMetadata(
                          item,
                          Canvas2DNodeLabelGestureMetadata.TargetNodeSceneObjectId,

@@ -27,7 +27,7 @@ public sealed class EditingSessionDecorationTests
 
         foreach (var revision in new long[] { 1, 2, 3 })
         {
-            var result = await session.ReplaceDecorationsAsync(revision, Input($"annotation-{revision}"));
+            var result = await session.ReplaceDecorationInputAsync(revision, Input($"annotation-{revision}"));
             Assert.Equal(Canvas2DDecorationUpdateStatus.Presented, result.Status);
             Assert.True(result.Accepted);
             Assert.True(result.Presentation!.FramePresented);
@@ -36,7 +36,7 @@ public sealed class EditingSessionDecorationTests
             Assert.Contains(execution.LastFrame!.Items, item => item.Content == $"annotation-{revision}");
             Assert.Equal(nativeFrame.Items.Length + 2, execution.LastFrame.Items.Length);
         }
-        var clear = await session.ReplaceDecorationsAsync(4, null);
+        var clear = await session.ReplaceDecorationInputAsync(4, null);
         Assert.Equal(Canvas2DDecorationUpdateStatus.Presented, clear.Status);
         Assert.False(clear.Presentation!.DecorationsIncluded);
         Assert.Equal(nativeFrame.Items.Select(item => item.Id), execution.LastFrame!.Items.Select(item => item.Id));
@@ -61,17 +61,17 @@ public sealed class EditingSessionDecorationTests
         var values = new Dictionary<string, PropertyValue> { ["text"] = PropertyValue.FromText("frozen") };
         var frozen = new Canvas2DDecorationInput(ProviderId, new AnnotationProvider(), values);
         values["text"] = PropertyValue.FromText("mutated");
-        await session.ReplaceDecorationsAsync(7, frozen);
+        await session.ReplaceDecorationInputAsync(7, frozen);
         var frame = execution.LastFrame;
         foreach (var revision in new long[] { -1, 0, 6, 7 })
         {
-            var rejected = await session.ReplaceDecorationsAsync(revision, Input("stale"));
+            var rejected = await session.ReplaceDecorationInputAsync(revision, Input("stale"));
             Assert.Equal(Canvas2DDecorationUpdateStatus.Rejected, rejected.Status);
             Assert.False(rejected.Accepted);
         }
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        var cancelled = await session.ReplaceDecorationsAsync(8, null, cancellation.Token);
+        var cancelled = await session.ReplaceDecorationInputAsync(8, null, cancellationToken: cancellation.Token);
         Assert.Equal(Canvas2DDecorationUpdateStatus.Cancelled, cancelled.Status);
         Assert.False(cancelled.Accepted);
         Assert.Same(frame, execution.LastFrame);
@@ -84,8 +84,8 @@ public sealed class EditingSessionDecorationTests
     {
         var (session, execution, _) = await AttachAsync();
         await using var owned = session;
-        await session.ReplaceDecorationsAsync(1, Input("old"));
-        var failure = await session.ReplaceDecorationsAsync(2, new(ProviderId, new ThrowingProvider()));
+        await session.ReplaceDecorationInputAsync(1, Input("old"));
+        var failure = await session.ReplaceDecorationInputAsync(2, new(ProviderId, new ThrowingProvider()));
         Assert.Equal(Canvas2DDecorationUpdateStatus.Failed, failure.Status);
         Assert.True(failure.Accepted);
         Assert.True(failure.Presentation!.FramePresented);
@@ -95,9 +95,9 @@ public sealed class EditingSessionDecorationTests
         Assert.Equal(EditingSessionStatus.Ready, session.CaptureState().Status);
         Assert.Empty(session.CaptureState().RuntimeDiagnostics);
         Assert.Equal(Canvas2DDecorationUpdateStatus.Rejected,
-            (await session.ReplaceDecorationsAsync(2, Input("retry"))).Status);
+            (await session.ReplaceDecorationInputAsync(2, Input("retry"))).Status);
         Assert.Equal(Canvas2DDecorationUpdateStatus.Presented,
-            (await session.ReplaceDecorationsAsync(3, Input("retry"))).Status);
+            (await session.ReplaceDecorationInputAsync(3, Input("retry"))).Status);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class EditingSessionDecorationTests
         var (session, execution, _) = await AttachAsync();
         await using var owned = session;
         execution.RenderException = new InvalidOperationException("graphics unavailable");
-        var result = await session.ReplaceDecorationsAsync(1, Input("new"));
+        var result = await session.ReplaceDecorationInputAsync(1, Input("new"));
         Assert.Equal(Canvas2DDecorationUpdateStatus.Failed, result.Status);
         Assert.True(result.Accepted);
         Assert.False(result.Presentation!.FramePresented);
@@ -125,12 +125,12 @@ public sealed class EditingSessionDecorationTests
         execution.RenderEnteredSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
         execution.RenderReleaseSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var cancellation = new CancellationTokenSource();
-        var update = session.ReplaceDecorationsAsync(1, Input("accepted"), cancellation.Token).AsTask();
+        var update = session.ReplaceDecorationInputAsync(1, Input("accepted"), cancellationToken: cancellation.Token).AsTask();
         await execution.RenderEnteredSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(update.IsCompleted);
         Assert.False(session.CaptureState().IsCurrentScenePresented);
         Assert.False(session.CaptureState().DecorationPresentation!.FramePresented);
-        var overlappingClear = await session.ReplaceDecorationsAsync(2, null);
+        var overlappingClear = await session.ReplaceDecorationInputAsync(2, null);
         Assert.Equal(Canvas2DDecorationUpdateStatus.Unavailable, overlappingClear.Status);
         Assert.False(overlappingClear.Accepted);
         cancellation.Cancel();
@@ -139,7 +139,7 @@ public sealed class EditingSessionDecorationTests
         Assert.True(result.Accepted);
         Assert.Equal(Canvas2DDecorationUpdateStatus.Presented, result.Status);
         Assert.True(result.Presentation!.FramePresented);
-        Assert.Equal(Canvas2DDecorationUpdateStatus.Presented, (await session.ReplaceDecorationsAsync(2, null)).Status);
+        Assert.Equal(Canvas2DDecorationUpdateStatus.Presented, (await session.ReplaceDecorationInputAsync(2, null)).Status);
     }
 
     [Fact]
@@ -147,8 +147,8 @@ public sealed class EditingSessionDecorationTests
     {
         var (session, execution, pipeline) = await AttachAsync();
         await using var owned = session;
-        await session.ReplaceDecorationsAsync(1, Input("old"));
-        await session.ReplaceDecorationsAsync(2, Input("latest"));
+        await session.ReplaceDecorationInputAsync(1, Input("old"));
+        await session.ReplaceDecorationInputAsync(2, Input("latest"));
         var nativeCount = session.CaptureState().CurrentScene!.Items.Length;
         for (var i = 0; i < 3; i++)
             pipeline.EnqueueScene((artifacts, visual, editor, _) => ValueTask.FromResult(
@@ -174,7 +174,7 @@ public sealed class EditingSessionDecorationTests
         await using var owned = session;
         execution.RenderEnteredSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
         execution.RenderReleaseSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var update = session.ReplaceDecorationsAsync(1, Input("current")).AsTask();
+        var update = session.ReplaceDecorationInputAsync(1, Input("current")).AsTask();
         await execution.RenderEnteredSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
         pipeline.EnqueueScene((artifacts, visual, editor, _) => ValueTask.FromResult(
             ControlledEditingSessionPipeline.Success(artifacts, visual, editor)));
@@ -196,7 +196,7 @@ public sealed class EditingSessionDecorationTests
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var provider = new BlockingProvider(entered, release);
-        var update = Task.Run(async () => await session.ReplaceDecorationsAsync(1, new(ProviderId, provider)));
+        var update = Task.Run(async () => await session.ReplaceDecorationInputAsync(1, new(ProviderId, provider)));
         Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
         var before = execution.Calls.Count;
         var close = session.CloseAsync().AsTask();
@@ -208,7 +208,7 @@ public sealed class EditingSessionDecorationTests
         Assert.Equal(before + 1, execution.Calls.Count); // Only renderer disposal, no late frame.
         Assert.True(execution.IsDisposed);
         Assert.Equal(Canvas2DDecorationUpdateStatus.Unavailable,
-            (await session.ReplaceDecorationsAsync(2, null)).Status);
+            (await session.ReplaceDecorationInputAsync(2, null)).Status);
     }
 
     private static Canvas2DDecorationInput Input(string text) =>

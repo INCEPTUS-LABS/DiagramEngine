@@ -93,8 +93,8 @@ public sealed class PhaseM1BpmnArchitectureTests
     {
         var genericSources = string.Concat(
             ReadSources("Inceptus.DiagramEngine.Canvas2D", "*.cs"),
-            ReadSources("Inceptus.DiagramEngine.Blazor", "*.razor"),
-            ReadSources("Inceptus.DiagramEngine.Blazor", "*.js"),
+            ReadSources("Inceptus.DiagramEngine.Demo", "*.razor"),
+            ReadSources("Inceptus.DiagramEngine.Demo", "*.js"),
             ReadSources("Inceptus.DiagramEngine.Canvas2D", "*.js"));
 
         Assert.DoesNotContain("BPMN.StartEvent", genericSources, StringComparison.Ordinal);

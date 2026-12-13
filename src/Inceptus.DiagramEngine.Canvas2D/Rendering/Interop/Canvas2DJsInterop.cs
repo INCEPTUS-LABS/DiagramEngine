@@ -6,6 +6,39 @@ namespace Inceptus.DiagramEngine.Canvas2D.Rendering.Interop;
 
 internal sealed class Canvas2DJsInterop : ICanvas2DRenderExecution
 {
+    public async ValueTask<Contracts.Hosting.FrozenPresentationResources> CaptureResourcesAsync(
+        ImmutableSortedDictionary<string, string> images, ImmutableArray<Canvas2DFontResource> fonts,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var module = await _jsRuntime.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath).ConfigureAwait(false);
+        IJSObjectReference? operation = null;
+        try
+        {
+            operation = await module.InvokeAsync<IJSObjectReference>("createGraphicalExport", cancellationToken).ConfigureAwait(false);
+            var resources = await operation.InvokeAsync<CaptureResourceData>("resources", cancellationToken,
+                images.Select(p => new Canvas2DImageResourceData(p.Key, p.Value)).ToArray(),
+                fonts.Select(f => new { f.FontFamily, f.SourceUri }).ToArray()).ConfigureAwait(false);
+            return new(resources.Images.ToImmutableDictionary(StringComparer.Ordinal), resources.Fonts.ToImmutableDictionary(StringComparer.Ordinal), "sans-serif");
+        }
+        finally
+        {
+            try
+            {
+                if (operation is not null)
+                {
+                    try { await operation.InvokeVoidAsync("dispose").ConfigureAwait(false); }
+                    finally { await operation.DisposeAsync().ConfigureAwait(false); }
+                }
+            }
+            finally { await module.DisposeAsync().ConfigureAwait(false); }
+        }
+    }
+    private sealed class CaptureResourceData
+    {
+        public Dictionary<string, string> Images { get; set; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Fonts { get; set; } = new(StringComparer.Ordinal);
+    }
     private const string ModulePath =
         "./_content/Inceptus.DiagramEngine.Canvas2D/inceptus.canvas2d.js";
 

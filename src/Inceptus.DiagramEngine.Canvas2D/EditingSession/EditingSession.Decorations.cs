@@ -23,7 +23,8 @@ public sealed partial class EditingSession
     private ImmutableArray<Diagnostic> _decorationResourceFailure = [];
 
     /// <summary>Unique to this attachment, including replacements with identical native IDs.</summary>
-    public Guid DecorationAttachmentId { get; } = Guid.NewGuid();
+    private readonly Guid _decorationSessionIdentity = Guid.NewGuid();
+    internal Guid DecorationAttachmentId => _hostingOptions is null ? _decorationSessionIdentity : _attachmentIdentity;
 
     /// <summary>
     /// Replaces frozen transient input without executing the native pipeline. Null is a versioned
@@ -32,10 +33,9 @@ public sealed partial class EditingSession
     /// Caller cancellation applies before acceptance. The optional retirement token belongs to
     /// the owning host's lifetime, and prevents late output after that owner has been retired.
     /// </summary>
-    public async ValueTask<Canvas2DDecorationUpdateResult> ReplaceDecorationsAsync(
-        long inputRevision,
-        Canvas2DDecorationInput? input,
-        CancellationToken cancellationToken = default,
+    internal async ValueTask<Canvas2DDecorationUpdateResult> ReplaceDecorationInputAsync(
+        long inputRevision, Canvas2DDecorationInput? input, Canvas2DScene? validatedNative = null,
+        Canvas2DDecorationComposition? validatedComposition = null, CancellationToken cancellationToken = default,
         CancellationToken retirementToken = default)
     {
         if (Interlocked.CompareExchange(ref _decorationUpdateActive, 1, 0) != 0)
@@ -92,7 +92,15 @@ public sealed partial class EditingSession
 
                 _decorationInput = input;
                 _decorationInputRevision = inputRevision;
-                _decorationComposition = null;
+                // The public frozen-batch path validates atomically before accepting. Reuse
+                // that complete composition only while its exact native Scene is current;
+                // intervening viewport/input recomposition falls back to fresh validation.
+                _decorationComposition = ReferenceEquals(_currentScene, validatedNative) ? validatedComposition : null;
+                if (_decorationComposition is not null && !ReferenceEquals(_decorationBaseScene, _currentScene))
+                {
+                    _decorationBaseScene = _currentScene;
+                    _decorationBaseGeneration = checked(_decorationBaseGeneration + 1);
+                }
                 _decorationPresentation = null;
                 _decorationDiagnostics = [];
                 _decorationResourceFailure = [];
@@ -156,6 +164,7 @@ public sealed partial class EditingSession
         {
             if (cancellationToken.IsCancellationRequested || !IsCurrentDecorationBaseUnderLock(scene, generation))
                 return RendererFailure("The native decoration base is no longer current.");
+            RetireStaleFrozenDecorations();
             input = _decorationInput;
             revision = _decorationInputRevision;
             surfaceGeneration = _surfaceGeneration;
@@ -227,6 +236,7 @@ public sealed partial class EditingSession
                     !ReferenceEquals(composition.Scene, scene));
             }
         }
+        if (_hostingOptions is not null) await CompleteHostingFrameAsync(generation).ConfigureAwait(false);
         return result;
     }
 

@@ -7,7 +7,19 @@ const MIN_SCALE = 0.08;
 const MAX_SCALE = 16;
 const VIEW_PADDING = 48;
 const TOKEN_RADIUS = 7;
-const START_GUIDANCE = "Click a Start element in the diagram.";
+const mountedCanvases = new WeakMap();
+let nextSurfaceId = 0;
+function freeze(value) {
+    if (value && typeof value === "object" && !Object.isFrozen(value)) {
+        for (const child of Object.values(value)) freeze(child);
+        Object.freeze(value);
+    }
+    return value;
+}
+function outcome(status, value, stateVersion, reason) {
+    return freeze({ status, ...(value === undefined ? {} : { value }),
+        ...(stateVersion === undefined ? {} : { stateVersion }), reasonCodes: reason ? [reason] : [] });
+}
 
 function routeLength(points) {
     requireRoute(points);
@@ -635,76 +647,196 @@ class PublishedTokenRuntime {
     }
 }
 
-class PublishedProcessViewer {
-    constructor(canvas, process, controls = {}, options = {}) {
+class PublishedSurface {
+    constructor(canvas, process, options = {}) {
         if (!(canvas instanceof HTMLCanvasElement)) throw new TypeError("A Canvas is required.");
-        validateProcess(process);
+        this.process = freeze(structuredClone(process));
+        validateProcess(this.process);
+        this.runtime = new PublishedTokenRuntime(this.process, options);
         this.canvas = canvas;
         this.context = canvas.getContext("2d");
         if (!this.context) throw new Error("Canvas2D is unavailable.");
-        this.process = process;
-        this.runtime = new PublishedTokenRuntime(process, options);
-        this.controls = controls;
-        this.viewport = new PublishedViewport(process.presentation.contentBounds, 1, 1, VIEW_PADDING, process.initialView);
+        this.viewport = new PublishedViewport(this.process.presentation.contentBounds, 1, 1, VIEW_PADDING, this.process.initialView);
+        this.surfaceId = ++nextSurfaceId;
+        this.stateVersion = 0;
+        this.viewportGeneration = 0;
+        this.measurementGeneration = 0;
+        this.observers = new Set();
+        this.anchors = new WeakSet();
         this.pointerId = null;
-        this.pointerX = 0;
-        this.pointerY = 0;
         this.pointerStartId = null;
         this.disposed = false;
+        this.renderFailed = false;
+        this.runtimeFailed = false;
         this.onResize = () => this.resize();
-        this.onStart = () => {
-            if (!this.disposed && this.runtime.startNodeIds.length === 1) this.runtime.start();
-        };
-        this.onZoomIn = () => this.zoomFromCenter(1.2);
-        this.onZoomOut = () => this.zoomFromCenter(1 / 1.2);
         this.onPointerDown = event => this.pointerDown(event);
         this.onPointerMove = event => this.pointerMove(event);
         this.onPointerUp = event => this.pointerUp(event);
         this.onPointerCancel = event => this.pointerUp(event, false);
         this.onWheel = event => this.wheel(event);
-        const singletonStart = this.runtime.startNodeIds.length === 1;
-        if (controls.startButton) {
-            controls.startButton.disabled = !singletonStart;
-            controls.startButton.title = singletonStart ? "Start" : START_GUIDANCE;
-        }
-        if (controls.startGuidance) {
-            controls.startGuidance.textContent = START_GUIDANCE;
-            controls.startGuidance.hidden = singletonStart;
-        }
-        controls.startButton?.addEventListener("click", this.onStart);
-        controls.zoomInButton?.addEventListener("click", this.onZoomIn);
-        controls.zoomOutButton?.addEventListener("click", this.onZoomOut);
-        canvas.addEventListener("pointerdown", this.onPointerDown);
-        canvas.addEventListener("pointermove", this.onPointerMove);
-        canvas.addEventListener("pointerup", this.onPointerUp);
-        canvas.addEventListener("pointercancel", this.onPointerCancel);
-        canvas.addEventListener("lostpointercapture", this.onPointerCancel);
-        canvas.addEventListener("wheel", this.onWheel, { passive: false });
-        window.addEventListener("resize", this.onResize);
-        this.resize();
-        this.frame = requestAnimationFrame(timestamp => this.drawFrame(timestamp));
+        this.listeners = [ ["pointerdown", this.onPointerDown], ["pointermove", this.onPointerMove],
+            ["pointerup", this.onPointerUp], ["pointercancel", this.onPointerCancel],
+            ["lostpointercapture", this.onPointerCancel], ["wheel", this.onWheel] ];
+        try {
+            for (const [name, handler] of this.listeners) canvas.addEventListener(name, handler, { passive: false });
+            window.addEventListener("resize", this.onResize);
+            if (typeof ResizeObserver !== "undefined") {
+                this.resizeObserver = new ResizeObserver(this.onResize);
+                this.resizeObserver.observe(canvas);
+            }
+            this.resize();
+            this.frame = requestAnimationFrame(timestamp => this.drawFrame(timestamp));
+        } catch (error) { this.dispose(); throw error; }
     }
 
+    result(status, value, reason) { return outcome(status, value, this.stateVersion, reason); }
+    captureState() {
+        if (this.terminalState) return this.terminalState;
+        const available = !this.disposed && !this.runtimeFailed &&
+            (!this.process.execution || this.runtime.tokens.size < 10000);
+        return freeze({ surfaceId: this.surfaceId, generation: 1, stateVersion: this.stateVersion,
+            viewportGeneration: this.viewportGeneration, measurementGeneration: this.measurementGeneration,
+            viewport: this.viewport.capture(), availableStartIds: available ? [...this.runtime.startNodeIds] : [],
+            canActivateOnlyStart: available && this.runtime.startNodeIds.length === 1,
+            activeTokenCount: this.runtime.captureState().activeTokenCount,
+            runtimeAvailable: available, surfaceAvailable: !this.disposed && this.surfaceAvailable && !this.renderFailed,
+            reasonCodes: this.disposed ? ["Disposed"] : this.runtimeFailed ? ["RuntimeFailed"] :
+                this.renderFailed ? ["RenderFailed"] : !this.surfaceAvailable ? ["SurfaceUnavailable"] : [] });
+    }
+    publish() {
+        this.stateVersion++;
+        const state = this.captureState();
+        for (const observer of this.observers) {
+            observer.latest = state;
+            this.schedule(observer);
+        }
+    }
+    schedule(observer) {
+        if (observer.scheduled || observer.disposed) return;
+        observer.scheduled = true;
+        queueMicrotask(() => {
+            observer.scheduled = false;
+            if (observer.disposed) return;
+            const state = observer.initial ?? observer.latest;
+            if (!state) return;
+            if (observer.initial) observer.initial = null; else observer.latest = null;
+            const delivered = freeze({ ...state,
+                skippedFrom: observer.last != null && state.stateVersion > observer.last + 1 ? observer.last + 1 : null,
+                skippedThrough: observer.last != null && state.stateVersion > observer.last + 1 ? state.stateVersion - 1 : null,
+                ...(state.reasonCodes.includes("Disposed") ? { terminalCutoff: state.stateVersion } : {}) });
+            observer.last = state.stateVersion;
+            try { observer.callback(delivered); } catch { observer.disposed = true; }
+            if (state.reasonCodes.includes("Disposed") || observer.disposed) {
+                observer.disposed = true; observer.initial = null; observer.latest = null;
+                observer.callback = null;
+                this.observers.delete(observer);
+            } else if (observer.latest) this.schedule(observer);
+        });
+    }
+    subscribe(callback) {
+        if (this.disposed) return this.result("Disposed");
+        if (typeof callback !== "function") throw new TypeError("An observer is required.");
+        if (this.observers.size >= 16) return this.result("Rejected", undefined, "ObservationLimit");
+        const observer = { callback, initial: this.captureState(), latest: null, last: null, disposed: false, scheduled: false };
+        this.observers.add(observer); this.schedule(observer);
+        return this.result("Succeeded", { dispose: () => {
+            if (observer.disposed) return this.result("NoChange", null);
+            observer.disposed = true; observer.initial = null; observer.latest = null;
+            observer.callback = null;
+            this.observers.delete(observer);
+            return this.result("Succeeded", null);
+        } });
+    }
     resize() {
-        this.pointerStartId = null;
+        if (this.disposed) return;
         const bounds = this.canvas.getBoundingClientRect();
-        const width = Math.max(1, bounds.width);
-        const height = Math.max(1, bounds.height);
-        const dpr = Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
-            ? window.devicePixelRatio : 1;
-        this.canvas.width = Math.max(1, Math.ceil(width * dpr));
-        this.canvas.height = Math.max(1, Math.ceil(height * dpr));
-        this.cssWidth = width;
-        this.cssHeight = height;
-        this.dpr = dpr;
-        this.viewport.resize(width, height);
-    }
-
-    zoomFromCenter(factor) {
+        const dpr = Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+        const signature = [bounds.left, bounds.top, bounds.width, bounds.height, dpr].join("/");
+        if (signature === this.measurement) return;
+        this.measurement = signature;
+        this.measurementGeneration++;
         this.pointerStartId = null;
-        this.viewport.zoomAt(factor, this.cssWidth / 2, this.cssHeight / 2);
+        this.surfaceAvailable = [bounds.left, bounds.top, bounds.width, bounds.height].every(Number.isFinite) && bounds.width > 0 && bounds.height > 0;
+        if (this.surfaceAvailable) {
+            this.cssWidth = bounds.width; this.cssHeight = bounds.height; this.dpr = dpr;
+            this.canvas.width = Math.max(1, Math.ceil(bounds.width * dpr));
+            this.canvas.height = Math.max(1, Math.ceil(bounds.height * dpr));
+            this.viewport.resize(bounds.width, bounds.height);
+            this.viewportGeneration++;
+        }
+        this.publish();
     }
-
+    mapClientPoint(point) {
+        if (this.disposed) return this.result("Disposed");
+        if (!point || typeof point !== "object") throw new TypeError("A point is required.");
+        if (![point.x, point.y].every(Number.isFinite)) return this.result("Rejected", undefined, "InvalidCoordinates");
+        this.resize();
+        if (!this.surfaceAvailable) return this.result("Unavailable", undefined, "SurfaceUnavailable");
+        const bounds = this.canvas.getBoundingClientRect();
+        const anchor = freeze({ x: point.x - bounds.left, y: point.y - bounds.top, surfaceId: this.surfaceId,
+            viewportGeneration: this.viewportGeneration, measurementGeneration: this.measurementGeneration });
+        this.anchors.add(anchor);
+        return this.result("Succeeded", anchor);
+    }
+    panBy(point) {
+        if (this.disposed) return this.result("Disposed");
+        if (!point || typeof point !== "object") throw new TypeError("A delta is required.");
+        if (![point.x, point.y, this.viewport.offsetX + point.x, this.viewport.offsetY + point.y].every(Number.isFinite))
+            return this.result("Rejected", undefined, "InvalidCoordinates");
+        this.resize();
+        if (!this.surfaceAvailable) return this.result("Unavailable", undefined, "SurfaceUnavailable");
+        if (point.x === 0 && point.y === 0) return this.result("NoChange", this.viewport.capture());
+        this.pointerStartId = null; this.viewport.pan(point.x, point.y);
+        this.viewportGeneration++; this.publish();
+        return this.result("Succeeded", this.viewport.capture());
+    }
+    zoomTo(request) {
+        if (this.disposed) return this.result("Disposed");
+        if (!request || typeof request !== "object") throw new TypeError("A zoom request is required.");
+        if (!Number.isFinite(request.scale) || request.scale <= 0) return this.result("Rejected", undefined, "InvalidScale");
+        this.resize();
+        if (!this.surfaceAvailable) return this.result("Unavailable", undefined, "SurfaceUnavailable");
+        const anchor = request.anchor;
+        if (anchor && (!this.anchors.has(anchor) || anchor.viewportGeneration !== this.viewportGeneration ||
+            anchor.measurementGeneration !== this.measurementGeneration)) return this.result("Stale", undefined, "AnchorStale");
+        const scale = clamp(request.scale, MIN_SCALE, MAX_SCALE);
+        if (scale === this.viewport.scale) return this.result("NoChange", this.viewport.capture());
+        const x = anchor?.x ?? this.cssWidth / 2, y = anchor?.y ?? this.cssHeight / 2;
+        const point = this.viewport.toDocument(x, y);
+        if (![point.x * scale, point.y * scale, x - point.x * scale, y - point.y * scale].every(Number.isFinite))
+            return this.result("Rejected", undefined, "InvalidCoordinates");
+        this.pointerStartId = null; this.viewport.zoomAt(scale / this.viewport.scale, x, y);
+        this.viewportGeneration++; this.publish();
+        return this.result("Succeeded", this.viewport.capture());
+    }
+    fit() {
+        if (this.disposed) return this.result("Disposed");
+        this.resize();
+        if (!this.surfaceAvailable) return this.result("Unavailable", undefined, "SurfaceUnavailable");
+        this.pointerStartId = null; this.viewport.fit(this.cssWidth, this.cssHeight); this.viewport.userAdjusted = true;
+        this.viewportGeneration++; this.publish();
+        return this.result("Succeeded", this.viewport.capture());
+    }
+    activateOnlyStart() {
+        if (this.disposed) return this.result("Disposed");
+        if (this.runtime.startNodeIds.length !== 1) return this.result("Unavailable", undefined, "StartAmbiguous");
+        return this.activateStart(this.runtime.startNodeIds[0]);
+    }
+    activateStart(startId) {
+        if (this.disposed) return this.result("Disposed");
+        if (typeof startId !== "string") throw new TypeError("A Start identity is required.");
+        if (!this.runtime.startNodeIds.includes(startId)) return this.result("Rejected", undefined, "StartUnknown");
+        if (!this.captureState().runtimeAvailable) return this.result("Unavailable", undefined, "RuntimeUnavailable");
+        try { this.runtime.activateStart(startId); }
+        catch { this.runtimeFailed = true; this.publish(); return this.result("Failed", undefined, "RuntimeFailed"); }
+        this.publish();
+        return this.result("Succeeded", { startId });
+    }
+    reset() {
+        if (this.disposed) return this.result("Disposed");
+        this.runtime.reset(); this.runtimeFailed = false; this.publish();
+        return this.result("Succeeded", null);
+    }
     startAt(clientX, clientY) {
         const surface = this.canvas.getBoundingClientRect();
         const position = this.viewport.toDocument(clientX - surface.left, clientY - surface.top);
@@ -719,7 +851,7 @@ class PublishedProcessViewer {
     }
 
     pointerDown(event) {
-        if (this.disposed || this.pointerId !== null) return;
+        if (this.disposed || !this.surfaceAvailable || this.pointerId !== null) return;
         this.pointerId = event.pointerId;
         this.pointerX = event.clientX;
         this.pointerY = event.clientY;
@@ -735,7 +867,7 @@ class PublishedProcessViewer {
         const deltaX = event.clientX - this.pointerX;
         const deltaY = event.clientY - this.pointerY;
         if (deltaX !== 0 || deltaY !== 0) this.pointerStartId = null;
-        this.viewport.pan(deltaX, deltaY);
+        this.panBy({ x: deltaX, y: deltaY });
         this.pointerX = event.clientX;
         this.pointerY = event.clientY;
     }
@@ -755,7 +887,7 @@ class PublishedProcessViewer {
                 this.canvas.releasePointerCapture(event.pointerId);
             }
         } catch { /* release is best effort */ }
-        if (startId !== null) this.runtime.activateStart(startId);
+        if (startId !== null) this.activateStart(startId);
     }
 
     wheel(event) {
@@ -770,41 +902,60 @@ class PublishedProcessViewer {
             ? this.cssHeight
             : event.deltaMode === 1 ? 16 : 1;
         event.preventDefault();
-        this.viewport.pan(
-            -deltaX * horizontalMultiplier,
-            -deltaY * verticalMultiplier);
+        this.panBy({ x: -deltaX * horizontalMultiplier, y: -deltaY * verticalMultiplier });
     }
+
 
     drawFrame(timestamp) {
         if (this.disposed) return;
-        this.runtime.tick(timestamp);
-        drawPublishedProcess(
-            this.context,
-            this.process,
-            this.runtime.captureState(),
-            this.viewport,
-            this.cssWidth,
-            this.cssHeight,
-            this.dpr);
+        const before = this.runtime.captureState().activeTokenCount;
+        try { if (!this.runtimeFailed) this.runtime.tick(timestamp); }
+        catch { this.runtimeFailed = true; this.publish(); }
+        const previousFailure = this.renderFailed;
+        if (this.surfaceAvailable) {
+            try {
+                drawPublishedProcess(this.context, this.process, this.runtime.captureState(), this.viewport,
+                    this.cssWidth, this.cssHeight, this.dpr);
+                this.renderFailed = false;
+            } catch { this.renderFailed = true; }
+        }
+        if (before !== this.runtime.captureState().activeTokenCount || previousFailure !== this.renderFailed) this.publish();
         this.frame = requestAnimationFrame(next => this.drawFrame(next));
     }
-
     dispose() {
-        if (this.disposed) return;
+        if (this.disposed) return this.result("NoChange", null);
         this.disposed = true;
         if (this.pointerId !== null) this.pointerUp({ pointerId: this.pointerId }, false);
         cancelAnimationFrame(this.frame);
+        this.resizeObserver?.disconnect();
         window.removeEventListener("resize", this.onResize);
-        this.controls.startButton?.removeEventListener("click", this.onStart);
-        this.controls.zoomInButton?.removeEventListener("click", this.onZoomIn);
-        this.controls.zoomOutButton?.removeEventListener("click", this.onZoomOut);
-        this.canvas.removeEventListener("pointerdown", this.onPointerDown);
-        this.canvas.removeEventListener("pointermove", this.onPointerMove);
-        this.canvas.removeEventListener("pointerup", this.onPointerUp);
-        this.canvas.removeEventListener("pointercancel", this.onPointerCancel);
-        this.canvas.removeEventListener("lostpointercapture", this.onPointerCancel);
-        this.canvas.removeEventListener("wheel", this.onWheel);
+        for (const [name, handler] of this.listeners) this.canvas.removeEventListener(name, handler);
+        mountedCanvases.delete(this.canvas);
+        this.runtime.reset(); this.anchors = new WeakSet();
+        this.stateVersion++;
+        this.terminalState = this.captureState();
+        for (const observer of this.observers) {
+            observer.initial = null; observer.latest = this.terminalState; this.schedule(observer);
+        }
+        // A retained disposed public handle must not retain its canvas, graphics context,
+        // execution model or browser observer. Only the immutable terminal snapshot remains.
+        this.canvas = null; this.context = null; this.process = null; this.runtime = null;
+        this.viewport = null; this.resizeObserver = null; this.frame = null; this.listeners = [];
+        return this.result("Succeeded", null);
     }
+    publicApi() {
+        return Object.freeze(Object.fromEntries(["captureState", "subscribe", "activateStart", "activateOnlyStart",
+            "panBy", "mapClientPoint", "zoomTo", "fit", "reset", "dispose"].map(name => [name, this[name].bind(this)])));
+    }
+}
+function mount({ canvas, process }) {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new TypeError("A Canvas is required.");
+    if (mountedCanvases.has(canvas)) return outcome("Rejected", undefined, undefined, "CanvasAlreadyMounted");
+    try {
+        const surface = new PublishedSurface(canvas, process);
+        mountedCanvases.set(canvas, surface);
+        return outcome("Succeeded", surface.publicApi(), surface.stateVersion);
+    } catch { return outcome("Failed", undefined, undefined, "MountFailed"); }
 }
 
 function drawPublishedProcess(context, process, runtimeState, viewport, width, height, dpr = 1) {
@@ -820,29 +971,6 @@ function drawPublishedProcess(context, process, runtimeState, viewport, width, h
         for (const token of runtimeState.tokens) drawToken(context, token.position, viewport.scale, token.kind);
     } finally {
         context.restore();
-    }
-}
-
-function startPublishedViewer() {
-    const canvas = document.getElementById("process-canvas");
-    const status = document.getElementById("viewer-status");
-    // Clear the optional banner in older HTML shells as well. Authoring diagnostics
-    // must not become publication content, including when bootstrap validation fails.
-    if (status) {
-        status.textContent = "";
-        status.hidden = true;
-    }
-    try {
-        const process = globalThis.__INCEPTUS_PUBLISHED_PROCESS__;
-        const viewer = new PublishedProcessViewer(canvas, process, {
-            startButton: document.getElementById("start-process"),
-            startGuidance: document.getElementById("start-guidance"),
-            zoomInButton: document.getElementById("zoom-in"),
-            zoomOutButton: document.getElementById("zoom-out")
-        });
-        return viewer;
-    } catch {
-        return null;
     }
 }
 
@@ -1061,18 +1189,5 @@ function quoteFont(value) {
     return `"${String(value).replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
-globalThis.InceptusPublishedViewer = Object.freeze({
-    PublishedProcessViewer,
-    PublishedTokenRuntime,
-    PublishedViewport,
-    connectorDurationMs,
-    drawPublishedProcess,
-    interpolateRoute,
-    routeLength,
-    startPublishedViewer
-});
-
-if (typeof window !== "undefined" && typeof document !== "undefined") {
-    window.addEventListener("DOMContentLoaded", () => { startPublishedViewer(); });
-}
+globalThis.InceptusPublishedProcess = Object.freeze({ mount });
 })();

@@ -1,9 +1,9 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Text;
 using Inceptus.DiagramEngine.Organizational.Commands;
 using Inceptus.DiagramEngine.Organizational.Semantics;
 using Inceptus.DiagramEngine.Contracts.Properties;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Presentation;
 using Inceptus.DiagramEngine.Bpmn.Profiles;
@@ -457,7 +457,7 @@ public sealed partial class PhaseA22MessageFlowDomainTests
                 new DocumentMetadataSnapshot(documentId, DocumentRevision.Zero));
             var construction = DocumentFactory.Create(initial, new ElementConnectorAnchorPolicyRegistry(BpmnPluginRegistration.N100.ConnectorAnchorPolicies));
             Assert.True(construction.Succeeded, Diagnostics(construction.Diagnostics));
-            var configuration = BpmnModelerComposition.Create(construction.Document!).Configuration;
+            var configuration = NativeBpmnTestPipeline.Create(construction.Document!).Configuration;
             var preparer = new ConnectorRoutingStatePreparer(configuration,
                 new Canvas2DTextLayoutServiceTests.FixedAdvanceTextMetricsService(), StableRoutingPreparationTests.Fixture.CreateRequest);
             var processor = new CommandProcessor(configuration.CommandHandlers, configuration.CommandValidators,

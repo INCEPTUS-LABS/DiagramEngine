@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <BlazorWebAssemblyLoadAllGlobalizationData>true</BlazorWebAssemblyLoadAllGlobalizationData>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Inceptus.DiagramEngine.Blazor/Inceptus.DiagramEngine.Blazor.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Inceptus.DiagramEngine.Bpmn/Inceptus.DiagramEngine.Bpmn.csproj" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Organizational/Inceptus.DiagramEngine.Organizational.csproj" />
+    <ProjectReference Include="../Inceptus.Bpmn.Integration/Inceptus.Bpmn.Integration.csproj" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Canvas2D/Inceptus.DiagramEngine.Canvas2D.csproj" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Contracts/Inceptus.DiagramEngine.Contracts.csproj" />
+    <ProjectReference Include="../Inceptus.DiagramEngine.Runtime/Inceptus.DiagramEngine.Runtime.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Publishing/index.html;Publishing/styles.css;Publishing/published-shell.js" />
+    <EmbeddedResource Include="Demo/bpmn-demo.inceptus.json"
+                      LogicalName="Inceptus.DiagramEngine.Demo.Demo.bpmn-demo.inceptus.json" />
+    <EmbeddedResource Include="Demo/diagonal-message.inceptus.json"
+                      LogicalName="Inceptus.DiagramEngine.Demo.Demo.diagonal-message.inceptus.json" />
+    <EmbeddedResource Include="Demo/annotation-status.svg"
+                      LogicalName="Inceptus.DiagramEngine.Demo.Demo.annotation-status.svg" />
+  </ItemGroup>
+</Project>

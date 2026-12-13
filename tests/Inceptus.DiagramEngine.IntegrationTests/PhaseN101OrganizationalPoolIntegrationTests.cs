@@ -1,5 +1,6 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Tests.Support;
+using Inceptus.DiagramEngine.Demo.Demo;
+using Inceptus.DiagramEngine.Contracts.Toolbox;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
@@ -33,7 +34,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
     [Fact]
     public async Task PoolsPartitionOneActiveProcessAndDeleteWithoutCopyingProcessContent()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var document = composition.Document;
         var renderer = await CreateRendererAsync();
         var attachment = await EditingSession.AttachAsync(
@@ -424,12 +425,11 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
             new[] { "a1", "a2", "b1", "b2", "u1", "u2" }.Select(
                 name => new VisualStateId($"n101:drag:{name}:visual")).ToArray();
 
-        private DragFixture(EditingSession session, DocumentCanvasComposition composition)
+        private DragFixture(EditingSession session, NativePipelineFixture composition)
         {
             Session = session;
             SpatialEditPlanners = composition.SpatialEditPlanners;
-            Placement = new ToolboxPlacementController(composition.ToolboxPlacementCatalog,
-                ToolboxSelection, composition.DocumentCreationIdentityProvider, composition.SpatialEditPlanners);
+            Composition = composition;
             Controller = new Canvas2DInteractionController(session,
                 connectionCreationCatalog: composition.AnchorConnectionCreationCatalog,
                 creationIdentityProvider: composition.DocumentCreationIdentityProvider,
@@ -438,8 +438,9 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
         }
 
         internal EditingSession Session { get; }
-        internal ToolboxSelectionState ToolboxSelection { get; } = new();
-        internal ToolboxPlacementController Placement { get; }
+        internal NativePipelineFixture Composition { get; }
+        internal Task<ToolboxPlacementPlanResult> PlaceAsync(ToolboxItemId item, PointD css) =>
+            NativeSessionFixture.PlanAndExecutePlacementAsync(Session, Composition, item, css);
         internal Canvas2DSpatialEditPlannerCatalog SpatialEditPlanners { get; }
         internal Canvas2DInteractionController Controller { get; }
         internal EditingSessionState State => Session.CaptureState();
@@ -454,7 +455,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
 
         internal static async Task<DragFixture> CreateAsync(bool includeUnassignedTasks = true)
         {
-            var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+            var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
             var attached = await EditingSession.AttachAsync(
                 composition.Document, await CreateRendererAsync(), composition.Configuration);
             Assert.Equal(EditingSessionAttachStatus.Ready, attached.Status);
@@ -468,7 +469,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
             await fixture.ExecuteAsync(state => new CreateOrganizationalPoolCommand(
                 state.DocumentId, state.DocumentRevision, PoolBId, state.ActiveScopeId,
                 OrganizationalPoolCreationMode.Empty, "Pool B"));
-            await BpmnModelerTestComposition.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
+            await NativeBpmnTestPipeline.AssignSharedParticipantAsync(command => fixture.ExecuteAsync(_ => command),
                 () => fixture.Document, PoolAId, PoolBId);
             await PrepareRegionCapacitiesAsync(fixture.Session, 900d);
             var positions = new[]
@@ -591,7 +592,7 @@ public sealed partial class PhaseN101OrganizationalPoolIntegrationTests
     private static async ValueTask<Canvas2DRenderer> CreateRendererAsync()
     {
         var renderer = new Canvas2DRenderer(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [

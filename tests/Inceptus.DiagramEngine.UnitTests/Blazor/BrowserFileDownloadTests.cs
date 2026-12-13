@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Microsoft.JSInterop;
 
 namespace Inceptus.DiagramEngine.UnitTests.Blazor;

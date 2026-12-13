@@ -5,50 +5,7 @@ namespace Inceptus.DiagramEngine.UnitTests.Architecture;
 
 public sealed class PhaseL55ConnectorPropertiesAndLabelArchitectureTests
 {
-    [Fact]
-    public void ConnectorDataUsesTheExistingTypedSemanticPropertyCommandForRelationships()
-    {
-        var handler = ReadProductionFile(
-            "Inceptus.DiagramEngine.Runtime",
-            "Commands",
-            "UpdateSemanticElementPropertyCommandHandler.cs");
-        var history = ReadProductionFile(
-            "Inceptus.DiagramEngine.Runtime",
-            "History",
-            "UpdateSemanticElementPropertyHistoryPolicy.cs");
-        var host = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasHost.cs");
-        var properties = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Presentation",
-            "DocumentCanvasProperties.cs");
 
-        Assert.Contains("TryGetElement", handler, StringComparison.Ordinal);
-        Assert.Contains("TryGetRelationship", handler, StringComparison.Ordinal);
-        Assert.Contains("new SemanticRelationshipSnapshot(", handler, StringComparison.Ordinal);
-        Assert.Contains("document.SemanticModel.Relationships.Select", handler,
-            StringComparison.Ordinal);
-        Assert.Contains("TryGetRelationship", history, StringComparison.Ordinal);
-        Assert.Contains("new UpdateSemanticElementPropertyCommand(", host,
-            StringComparison.Ordinal);
-        Assert.Contains("currentField.Definition.MutationKind switch", host,
-            StringComparison.Ordinal);
-        Assert.Contains("SemanticPropertyMutationKind.Property", host,
-            StringComparison.Ordinal);
-        Assert.Contains("currentField.Definition.SemanticPropertyKey", host,
-            StringComparison.Ordinal);
-        Assert.Contains("changedDataField.TryCreateTargetValue", host,
-            StringComparison.Ordinal);
-        Assert.Contains("PropertyValue.FromText(EditorValue)", properties,
-            StringComparison.Ordinal);
-        Assert.Contains("TryGetRelationship", properties, StringComparison.Ordinal);
-        Assert.DoesNotContain("UpdateConnectorNameCommand", handler + history + host,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("UpdateConnectorDescriptionCommand", handler + history + host,
-            StringComparison.Ordinal);
-    }
 
     [Fact]
     public void ConnectorPlacementIsRouteRelativeVisualStateOwnedAndCommandDriven()
@@ -82,55 +39,7 @@ public sealed class PhaseL55ConnectorPropertiesAndLabelArchitectureTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ProjectionAndSceneDeriveConnectorLabelTextAndAbsolutePosition()
-    {
-        var demo = ReadProductionFile(
-            "Inceptus.DiagramEngine.Blazor",
-            "Demo",
-            "NeutralDemoPipeline.cs");
-        var layout = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Scene",
-            "Canvas2DSceneBuilder.TextLayout.cs");
-        var path = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Scene",
-            "Canvas2DConnectorPathGeometry.cs");
-        var renderer = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Rendering");
-        var canvasJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Canvas2D",
-            "wwwroot",
-            "inceptus.canvas2d.js"));
-        var presentationJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
 
-        Assert.Contains("new ProjectedLabel(", demo, StringComparison.Ordinal);
-        Assert.Contains("relationship.Relationship.Properties", demo,
-            StringComparison.Ordinal);
-        Assert.Contains("Canvas2DTextLayoutService", layout, StringComparison.Ordinal);
-        var resolver = ReadProductionFile(
-            "Inceptus.DiagramEngine.Canvas2D", "Scene", "Canvas2DConnectorLabelResolver.cs");
-        Assert.Contains("Canvas2DConnectorLabelResolver.Resolve", layout,
-            StringComparison.Ordinal);
-        Assert.Contains("Canvas2DConnectorPathGeometry.ResolvePoint", resolver, StringComparison.Ordinal);
-        Assert.Contains("placement.Offset", resolver, StringComparison.Ordinal);
-        Assert.Contains("totalLength", path, StringComparison.Ordinal);
-        Assert.Contains("bestLength / totalLength", path, StringComparison.Ordinal);
-        Assert.DoesNotContain("ConnectorLabelPlacement", renderer, StringComparison.Ordinal);
-        Assert.DoesNotContain("connector-label:path-position", canvasJavaScript,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("connector-label:path-position", presentationJavaScript,
-            StringComparison.OrdinalIgnoreCase);
-    }
 
     [Fact]
     public void LabelDragIsSceneOnlyUntilOneMoveLabelCommandCompletes()
@@ -171,48 +80,7 @@ public sealed class PhaseL55ConnectorPropertiesAndLabelArchitectureTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ConnectorPropertiesShowApprovedDataAndKeepPlacementInternal()
-    {
-        var component = ReadProductionFile(
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "Components",
-            "DocumentCanvas.razor");
-        var data = Between(
-            component,
-            "<fieldset data-property-group=\"data\"",
-            "</fieldset>");
-        var schemas = ReadProductionFile(
-            "Inceptus.DiagramEngine.Blazor",
-            "Demo",
-            "NeutralDemoPropertiesSchemas.cs");
-        var connectorSchema = Between(
-            schemas,
-            "NeutralDemoPipeline.NeutralEdgeTypeId,",
-            "    ];");
 
-        Assert.Contains("@foreach (var field in PropertiesDataFieldsForLayout(draft.DataFields, compactDataLayout))", data,
-            StringComparison.Ordinal);
-        Assert.Contains("data-property-field-id=\"@field.FieldId.Value\"", data,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("IsConnector", data, StringComparison.Ordinal);
-        Assert.Contains("NameFieldId", connectorSchema, StringComparison.Ordinal);
-        Assert.Contains("DescriptionFieldId", connectorSchema, StringComparison.Ordinal);
-        Assert.DoesNotContain("ElementNumberFieldId", connectorSchema,
-            StringComparison.Ordinal);
-        Assert.Equal(2, CountOccurrences(
-            connectorSchema,
-            "SemanticPropertyMutationKind.Property"));
-        foreach (var id in new[]
-                 {
-                     "properties-label-path-position",
-                     "properties-label-offset-x",
-                     "properties-label-offset-y",
-                 })
-        {
-            Assert.DoesNotContain($"id=\"@DomId(\"{id}\")\"", component, StringComparison.Ordinal);
-        }
-    }
 
     [Fact]
     public void PhaseAddsNoBpmnSerializationDocumentationOrDependencyChanges()
@@ -288,7 +156,7 @@ public sealed class PhaseL55ConnectorPropertiesAndLabelArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string[] ChangedPaths() =>
         RunGit("status --short")

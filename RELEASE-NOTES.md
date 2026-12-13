@@ -1,5 +1,20 @@
 # Release notes
 
+## 2.0.1
+
+- Allows Start and End Event labels to move independently of their BPMN elements. Start Event labels also support resizing. The additive `NodeLabelInteractionPolicy.Move` option lets notation integrations offer movement without resize handles. Label edits preserve owning element geometry and connector routes. Connector label resizing remains unavailable.
+- Retains the last valid diagram frame during compatible label interactions while keeping input and frame validation in place. Appearance Undo and Redo now discard superseded presentation results and wait for the current committed revision.
+- Corrects the application-owned context menu in the source Demo. It opens at the qualified pointer position, and next-element creation stays in the Smart toolbox.
+- Coordinates all seven packages at 2.0.1 with exact matching internal dependencies. The target remains `net10.0`, with SDK 10.0.405 and Microsoft package baseline 10.0.16. Existing native document and PublishedProcess formats remain supported.
+- Browser verification covers sampled presentation and interaction behavior. Physical display timing, mobile devices, touchscreens and laptop touchpads remain unverified. These notes describe the candidate.
+
+## 2.0.0
+
+- Introduces a canvas-only Blazor component and public, fixed-access session APIs for documents, commands, History, selection, viewport, editing and observable state.
+- Moves toolbars, Settings, Properties, contextual controls and the PublishedProcess shell to consuming applications. The standalone execution runtime remains separate from its shell.
+- Ships the generic surface as Inceptus.DiagramEngine.Blazor. The former BPMN Blazor package and all-in-one modeler APIs have no 2.0 replacement wrapper. Use the source Demo for a complete application composition.
+- Coordinates seven packages with exact 2.0.0 internal dependencies. Targets .NET 10 with SDK 10.0.405 and Microsoft package servicing baseline 10.0.16. Existing native document semantics, Canvas2D rendering and publication behavior remain covered by regression verification.
+
 ## 1.2.0
 
 - Adds passive application decorations and presentation refresh through the public

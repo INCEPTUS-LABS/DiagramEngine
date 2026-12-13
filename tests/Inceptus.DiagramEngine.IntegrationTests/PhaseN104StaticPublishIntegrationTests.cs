@@ -1,5 +1,6 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.IO.Compression;
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Publishing;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Profiles;
@@ -26,7 +27,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
     [InlineData(true)]
     public async Task A22DocumentViewPublicationIsRejectedBeforeBuildingTheProcessExecutionGraph(bool includePools)
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var renderer = CreateRenderer();
         Assert.True((await renderer.InitializeAsync("a22-publication",
             new Canvas2DSurfaceSize(1200d, 800d, 1d))).Succeeded);
@@ -56,7 +57,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
         Assert.Equal(new DocumentPresentationContext(ownerId), documentView.PresentationContext);
 
         // The publication boundary rejects a document view before interpreting any connector as execution flow.
-        var result = new Inceptus.Bpmn.Integration.PublishingPackageGenerator().Generate(documentView.Document, documentView,
+        var result = new Inceptus.Bpmn.Integration.BpmnPublicationCompiler(Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create()).Generate(documentView.Document, documentView,
             new Inceptus.Bpmn.Integration.BpmnPublishingOptions { IncludePools = includePools });
 
         Assert.False(result.Succeeded);
@@ -70,7 +71,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
     [Fact]
     public async Task CurrentNestedScopePublishesReachableSequenceAndAttachedBoundaryPaths()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var renderer = CreateRenderer();
         var initialized = await renderer.InitializeAsync(
             "phase-n104-nested",
@@ -102,7 +103,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
             ModelProfileElementViewStateSnapshot.Empty);
         var capture = Assert.IsType<EditingSessionPresentationCapture>(captureResult.Capture);
         var build = new PublishedProcessPackageBuilder(
-            new BpmnPublishedTokenRoleClassifier(),
+            new BpmnPublishedTokenRoleClassifier(), Inceptus.DiagramEngine.Demo.Publishing.DemoPublishedShell.Create(),
             new BpmnPublishedNodeDataMapper()).Build(capture);
 
         Assert.True(captureResult.Succeeded, Diagnostics(captureResult.Diagnostics));
@@ -139,7 +140,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
     [Fact]
     public async Task CaptureAfterPinnedEditKeepsDocumentArtifactsSceneAndGenerationCoherent()
     {
-        var composition = await BpmnModelerTestComposition.DemoFactory.CreateAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         await using var renderer = CreateRenderer();
         var initialized = await renderer.InitializeAsync(
             "phase-n104-coherent",
@@ -192,7 +193,7 @@ public sealed partial class PhaseN104StaticPublishIntegrationTests
 
     private static Canvas2DRenderer CreateRenderer() =>
         new(
-            new PhaseM31BpmnPropertiesIntegrationTests.RecordingRenderExecution(),
+            new NativeRecordingRenderExecution(),
             new Canvas2DRendererConfiguration(
                 fontResources:
                 [

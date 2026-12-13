@@ -1,0 +1,92 @@
+@namespace Inceptus.DiagramEngine.Blazor.Components
+@using Microsoft.AspNetCore.Components
+@using Microsoft.JSInterop
+@using Inceptus.DiagramEngine.Contracts.Hosting
+@using Inceptus.DiagramEngine.Blazor.Composition
+@using Inceptus.DiagramEngine.Blazor.Surface
+@using Inceptus.DiagramEngine.Canvas2D.EditingSession
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject DiagramEngineOptions Options
+
+<div class="@Class" style="position:relative;min-width:0;min-height:0;@Style">
+    <canvas id="@_canvasId" role="application" tabindex="0" aria-label="@AccessibleName"
+            style="display:block;width:100%;height:100%;touch-action:none;opacity:0" @attributes="_attributes"></canvas>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IDiagramSession Session { get; set; } = null!;
+    [Parameter, EditorRequired] public string AccessibleName { get; set; } = null!;
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Style { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, string>? AdditionalAttributes { get; set; }
+    private readonly string _canvasId = "diagram-canvas-" + Guid.NewGuid().ToString("N");
+    private Dictionary<string, object> _attributes = [];
+    private IDiagramSession? _boundSession;
+    private DiagramBrowserSurface? _surface;
+    private bool _disposed;
+    private readonly SemaphoreSlim _bindingGate = new(1, 1);
+    private readonly CancellationTokenSource _bindingLifetime = new();
+    protected override void OnParametersSet()
+    {
+        ArgumentNullException.ThrowIfNull(Session);
+        ArgumentException.ThrowIfNullOrWhiteSpace(AccessibleName);
+        _attributes = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var attribute in AdditionalAttributes ?? new Dictionary<string, string>())
+        {
+            var name = attribute.Key;
+            if ((!name.StartsWith("data-", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("aria-", StringComparison.OrdinalIgnoreCase)) ||
+                name.Equals("aria-label", StringComparison.OrdinalIgnoreCase) || name.Equals("aria-owns", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("aria-activedescendant", StringComparison.OrdinalIgnoreCase) || name.Equals("data-viewport-input-enabled", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Only inert data and accessibility attributes are permitted.", nameof(AdditionalAttributes));
+            _attributes.Add(name, attribute.Value);
+        }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || ReferenceEquals(Session, _boundSession)) return;
+        await _bindingGate.WaitAsync();
+        try
+        {
+            if (_disposed || ReferenceEquals(Session, _boundSession)) return;
+            if (_surface is { } previous) await previous.DetachAsync();
+            _boundSession = Session;
+            var owner = DiagramSessionFactory.Resolve(Session);
+            var surface = new DiagramBrowserSurface(JS, Options.Renderer, owner, _canvasId);
+            _surface = surface;
+            try
+            {
+                await surface.StartAsync(_bindingLifetime.Token);
+                if (!_disposed) await owner.AttachHostingSurfaceAsync(surface, _bindingLifetime.Token);
+                if (_disposed || !owner.OwnsHostingSurface(surface))
+                {
+                    await surface.DetachAsync();
+                    _surface = null;
+                }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
+            {
+                if (!_disposed) owner.ReportHostingSurfaceInitializationFailure(exception);
+                await surface.DetachAsync();
+                _surface = null;
+            }
+        }
+        finally { _bindingGate.Release(); }
+        if (!_disposed && !ReferenceEquals(Session, _boundSession)) StateHasChanged();
+    }
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        await _bindingLifetime.CancelAsync();
+        await _bindingGate.WaitAsync();
+        try
+        {
+            if (_surface is { } surface) await surface.DetachAsync();
+            _surface = null;
+            _boundSession = null;
+            _bindingLifetime.Dispose();
+        }
+        finally { _bindingGate.Release(); }
+    }
+}

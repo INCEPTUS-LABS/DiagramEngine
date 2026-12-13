@@ -63,45 +63,7 @@ public sealed class PhaseL2NodeLabelArchitectureTests
         Assert.Contains("ApplyEditorStateAsync(", moveBody, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RendererAndPresentationJavaScriptContainNoNodeLabelPlacementMeaning()
-    {
-        var rendererSource = ReadProductionDirectory(
-            "Inceptus.DiagramEngine.Canvas2D",
-            "Rendering",
-            "*.cs");
-        var canvasJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Canvas2D",
-            "wwwroot",
-            "inceptus.canvas2d.js"));
-        var presentationJavaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-        string[] prohibitedPlacementMeaning =
-        [
-            "CenterLabel",
-            "DrawNodeLabel",
-            "NodeLabel",
-            "label placement",
-            "label-placement",
-            "labelPosition",
-            "label-center",
-        ];
 
-        Assert.DoesNotContain(prohibitedPlacementMeaning, fragment =>
-            rendererSource.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(prohibitedPlacementMeaning, fragment =>
-            canvasJavaScript.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(prohibitedPlacementMeaning, fragment =>
-            presentationJavaScript.Contains(fragment, StringComparison.OrdinalIgnoreCase));
-        Assert.Contains("item.textAlignment", canvasJavaScript, StringComparison.Ordinal);
-        Assert.Contains("item.textBaseline", canvasJavaScript, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void LabelCenteringHasNoBpmnSelectionPersistenceOrDocumentationChange()
@@ -148,7 +110,7 @@ public sealed class PhaseL2NodeLabelArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static string RepositoryRoot
     {

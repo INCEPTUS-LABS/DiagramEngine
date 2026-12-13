@@ -1,6 +1,6 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Immutable;
 using Inceptus.DiagramEngine.Bpmn;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Composition;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Routing;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -148,7 +148,7 @@ public sealed class StableRoutingPreparationTests
             if (transformSource is not null) source = transformSource(source);
             var constructed = DocumentReconstructor.Reconstruct(source);
             Assert.True(constructed.Succeeded, string.Join("; ", constructed.Diagnostics.Select(static item => item.Message)));
-            var configuration = BpmnModelerComposition.Create(constructed.Document!).Configuration;
+            var configuration = NativeBpmnTestPipeline.Create(constructed.Document!).Configuration;
             var policy = new CountingPolicy();
             configuration = new EditingSessionConfiguration(configuration.ProjectionEngine, configuration.LayoutEngine,
                 configuration.LayoutAlgorithmId, new RoutingEngine([new RoutingAlgorithmRegistration(BpmnAlgorithmIds.DefaultRouting, policy)]),

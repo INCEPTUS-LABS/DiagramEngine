@@ -1,4 +1,5 @@
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Contracts.Hosting;
+using Inceptus.DiagramEngine.Contracts.Presentation;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -326,48 +327,24 @@ public sealed class BpmnN90TimerBoundaryEventSemanticMatrixTests
             Command(harness.Document.Revision));
         Assert.True(created.IsCommitted, Diagnostics(created.Diagnostics));
         var beforeApply = harness.Document.CaptureSnapshot();
-        var schemas = new ElementPropertiesSchemaCatalog(
-            BpmnPluginRegistration.N90.PropertiesSchemas);
-        Assert.True(DocumentCanvasPropertySnapshot.TryCreate(
-            beforeApply,
-            BoundaryVisualId,
-            schemas,
-            out var propertySnapshot));
-        var authoritative = Assert.IsType<DocumentCanvasPropertySnapshot>(
-            propertySnapshot);
-        Assert.True(authoritative.IsBoundaryAttached);
-        Assert.False(authoritative.CanEditBounds);
-        Assert.Equal(
-            ["Name", "Timer definition", "Interrupting", "Description"],
-            authoritative.DataFields.Select(static field =>
-                field.Definition.DisplayName));
-        var interruptingField = Assert.Single(authoritative.DataFields, field =>
-            field.FieldId == new ElementPropertyFieldId("interrupting"));
-        Assert.Equal(PropertyValueKind.Boolean, interruptingField.Value?.Kind);
-        Assert.True(interruptingField.Value!.BooleanValue);
-
-        var draft = new DocumentCanvasPropertiesDraft(authoritative);
-        Assert.True(authoritative.CanEditType);
-        Assert.True(authoritative.CanEditData);
-        Assert.Equal("name", Assert.Single(draft.DataFields).FieldId.Value);
-        Assert.False(draft.TryGetDataField(
-            new ElementPropertyFieldId("interrupting"),
-            out _));
-        Assert.True(draft.TryValidate(out _, out var validationMessages));
-        Assert.Empty(validationMessages);
-        Assert.False(draft.TryGetDirtyDataField(out _));
-        Assert.False(draft.IsDirty);
-
-        // Event forms expose Name and Type. The other existing typed
-        // schema and property command remain available to domain operations.
-        var typedDraft = new DocumentCanvasDataPropertyDraft(interruptingField)
-        {
-            EditorValue = "false",
-        };
-        Assert.True(typedDraft.IsDirty);
-        Assert.True(typedDraft.TryCreateTargetValue(out var applyTarget));
-        Assert.Equal(PropertyValueKind.Boolean, applyTarget?.Kind);
-        Assert.False(applyTarget!.BooleanValue);
+        var schema = Assert.Single(BpmnPluginRegistration.N90.PropertiesSchemas,
+            candidate => candidate.SemanticTypeId == BpmnSemanticTypes.TimerBoundaryEvent);
+        var interruptingField = Assert.Single(schema.Fields, field => field.FieldId.Value == "interrupting");
+        Assert.Equal(ElementPropertyEditorKind.Boolean, interruptingField.EditorKind);
+        var boundary = Assert.Single(beforeApply.SemanticModel.Elements, element => element.Id == BoundaryId);
+        Assert.True(boundary.Properties[interruptingField.SemanticPropertyKey].BooleanValue);
+        var target = new TargetRef.Visual(BoundaryVisualId, BoundaryId, SemanticOwnerKind.Element);
+        var context = new NativeActionContext(beforeApply, [target], null,
+            new ProcessScopePresentationContext(beforeApply.SemanticModel.RootScopeId), [target],
+            NativeAccessMode.Editable, null, null);
+        var policy = Assert.Single(BpmnPlugin.CreateContributions(new()).NativeProperties).Policy;
+        var definition = Assert.IsType<NativePropertyDefinition>(policy.Inspect(context, new PropertyTarget.Native(target)));
+        Assert.Equal("name", Assert.Single(definition.Fields.Where(field => !field.Id.StartsWith("visual:", StringComparison.Ordinal))).Id);
+        Assert.All(definition.Fields.Where(field => field.Id.StartsWith("visual:", StringComparison.Ordinal)), field => Assert.True(field.ReadOnly));
+        Assert.NotEmpty(definition.AllowedTypes);
+        // The native event sheet exposes Name and Type. Domain commands retain
+        // the typed schema fields, including the interrupting Boolean.
+        var applyTarget = PropertyValue.FromBoolean(false);
 
         var applied = await harness.History.ExecuteAsync(
             harness.Processor,
@@ -375,7 +352,7 @@ public sealed class BpmnN90TimerBoundaryEventSemanticMatrixTests
                 DocumentId,
                 harness.Document.Revision,
                 BoundaryId,
-                typedDraft.Definition.SemanticPropertyKey,
+                interruptingField.SemanticPropertyKey,
                 applyTarget));
 
         Assert.True(applied.IsCommitted, Diagnostics(applied.Diagnostics));

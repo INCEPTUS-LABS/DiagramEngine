@@ -1,4 +1,4 @@
-using Inceptus.DiagramEngine.Blazor.Demo;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn;
 using Inceptus.DiagramEngine.Bpmn.Commands;
 using Inceptus.DiagramEngine.Bpmn.Semantics;
@@ -29,7 +29,7 @@ public sealed class PhaseA1213BoundedSelectionIntegrationTests
     [InlineData("send-task")]
     [InlineData("receive-task")]
     [InlineData("sub-process")]
-    public async Task NormalToolboxPlacementSelectsWithOnePersistentPipelineAndNoSecondFullScene(string type)
+    public async Task NativePlacementThenSelectionUsesOnePersistentPipelineAndNoSecondFullScene(string type)
     {
         await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync();
         await ClearAsync(test);
@@ -39,7 +39,7 @@ public sealed class PhaseA1213BoundedSelectionIntegrationTests
         var uploads = test.Execution.FullUploadCount;
         var reuse = test.Pipeline.SelectionReuses;
         var events = test.Events.Count;
-        var visual = await test.PlaceActivityAsync(type, FreePlacementCenter(test), switchToRequestedType: false);
+        var visual = await test.PlaceAndSelectActivityAsync(type, FreePlacementCenter(test), switchToRequestedType: false);
         Assert.Equal(full + 1, test.Pipeline.FullRuns);
         Assert.Equal(rebuilds, test.Pipeline.Rebuilds);
         Assert.Equal(uploads + 1, test.Execution.FullUploadCount);
@@ -120,7 +120,7 @@ public sealed class PhaseA1213BoundedSelectionIntegrationTests
     public async Task ExternalActivityNameDoesNotCreateInvisibleOwnerHoverButKeepsClickAndContext(string type)
     {
         await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync();
-        var visual = await test.PlaceActivityAsync(type, FreePlacementCenter(test));
+        var visual = await test.PlaceAndSelectActivityAsync(type, FreePlacementCenter(test));
         await test.ExecuteAsync(new UpdateNodeLabelVisualOverrideCommand(test.Snapshot.DocumentId, test.Snapshot.Revision,
             visual.Id, new NodeLabelVisualOverride(0, 170, 200, 50)));
         await ClearAsync(test);
@@ -180,7 +180,7 @@ public sealed class PhaseA1213BoundedSelectionIntegrationTests
     public async Task FastSelectedResizeAndAuthoredAnchorHandlesAreImmediatelyAuthoritative()
     {
         await using var test = await PhaseA122PanSceneReuseIntegrationTests.Fixture.CreateAsync();
-        var visual = await test.PlaceActivityAsync("task", FreePlacementCenter(test));
+        var visual = await test.PlaceAndSelectActivityAsync("task", FreePlacementCenter(test));
         await test.ExecuteAsync(new AddConnectorAnchorCommand(test.Snapshot.DocumentId, test.Snapshot.Revision,
             visual.Id, new("test:a1213:source"), ConnectorAnchorSide.Right, ConnectorAnchorRole.Source, 0));
         await test.ExecuteAsync(new AddConnectorAnchorCommand(test.Snapshot.DocumentId, test.Snapshot.Revision,

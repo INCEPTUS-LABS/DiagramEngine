@@ -82,6 +82,8 @@ internal static class BpmnAutoArrangeConnectorPlanner
             if (selectedVisualId is not null && (source.Id != selectedVisualId && target.Id != selectedVisualId ||
                 document.VisualModel.EnumerateConnectorRoutingRecords().Any(record => record.VisualStateId == connector.Id &&
                     record.RoutingType == ConnectorRoutingType.Manual))) continue;
+            // A body-routed flow has no authored anchors for a selected-node operation to rearrange.
+            if (selectedVisualId is not null && connector.SourceAnchorId is null && connector.TargetAnchorId is null) continue;
             var sourceAnchor = ResolveAnchor(source, connector.SourceAnchorId, ConnectorAnchorRole.Source);
             var targetAnchor = ResolveAnchor(target, connector.TargetAnchorId, ConnectorAnchorRole.Target);
             if (sourceAnchor is null || targetAnchor is null)

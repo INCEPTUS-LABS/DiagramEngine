@@ -1,6 +1,6 @@
+using Inceptus.DiagramEngine.Tests.Support;
 using System.Collections.Immutable;
-using Inceptus.DiagramEngine.Blazor.Demo;
-using Inceptus.DiagramEngine.Bpmn.Blazor.Presentation;
+using Inceptus.DiagramEngine.Demo.Demo;
 using Inceptus.DiagramEngine.Bpmn.Layout;
 using Inceptus.DiagramEngine.Canvas2D.EditingSession;
 using Inceptus.DiagramEngine.Canvas2D.Scene;
@@ -193,7 +193,7 @@ public sealed class PhaseN312StableNodeGeometryIntegrationTests
 
     private static async Task<TestContext> CreateContextAsync()
     {
-        var composition = await BpmnModelerTestComposition.CreateDemoAsync();
+        var composition = await NativeBpmnTestPipeline.CreateDemoAsync();
         var probe = new CountingLayoutAlgorithm(new BpmnLayoutAlgorithm());
         var configuration = WithLayoutProbe(composition.Configuration, probe);
         var pipeline = new EditingSessionPipeline(configuration);
@@ -305,7 +305,7 @@ public sealed class PhaseN312StableNodeGeometryIntegrationTests
     }
 
     private sealed class TestContext(
-        DocumentCanvasComposition composition,
+        NativePipelineFixture composition,
         EditingSessionConfiguration configuration,
         EditingSessionPipeline pipeline,
         CommandProcessor processor,
@@ -313,7 +313,7 @@ public sealed class PhaseN312StableNodeGeometryIntegrationTests
         EditingSessionPipelineArtifacts initialArtifacts,
         Canvas2DScene initialScene)
     {
-        internal DocumentCanvasComposition Composition { get; } = composition;
+        internal NativePipelineFixture Composition { get; } = composition;
 
         internal EditingSessionConfiguration Configuration { get; } = configuration;
 

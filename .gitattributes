@@ -4,3 +4,4 @@ AGENTS.md export-ignore
 VERIFICATION.md export-ignore
 docs export-ignore
 tests/Inceptus.DiagramEngine.UnitTests/DevelopmentGovernance export-ignore
+eng/development/LocalQualification201.xml export-ignore

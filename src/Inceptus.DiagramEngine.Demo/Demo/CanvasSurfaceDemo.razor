@@ -1,0 +1,257 @@
+@page "/canvas"
+@using System.Diagnostics
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Inceptus.DiagramEngine.Contracts.Hosting
+@using Inceptus.DiagramEngine.Contracts.Documents
+@using Inceptus.DiagramEngine.Contracts.Geometry
+@using Inceptus.DiagramEngine.Blazor.Components
+@implements IAsyncDisposable
+@inject IDiagramSessionFactory Factory
+
+<main style="padding:16px;font-family:sans-serif;color:#152235;background:#fff;min-height:100vh">
+    <h1>Canvas-only session</h1>
+    <p>This minimal host demonstrates the public surface contract. See the <a href="editor">external editor</a> and <a href="viewer">read-only composition</a> for application-owned controls.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button @onclick="() => Load(12)">Load 12 tasks</button>
+        <button @onclick="() => Load(1000)">Load 1,000 tasks</button>
+        <button @onclick='() => Load("sample:representative", "representative BPMN (60 tasks, 44 gateways, 129 flows)")'>Load representative BPMN</button>
+        <button @onclick="() => NewSession(!_readOnly)">@(_readOnly ? "New editable session" : "New read-only session")</button>
+        <button @onclick="ToggleMount">@(_mounted ? "Unmount canvas" : "Remount canvas")</button>
+        <button @onclick="() => _zeroSize = !_zeroSize">Toggle zero size</button>
+        <button @onclick="() => _narrow = !_narrow">Resize host</button>
+        <button @onclick="Fit">Fit content</button>
+        <button @onclick="Zoom">Zoom in</button>
+        <button @onclick="Undo">Undo</button>
+        <button @onclick="Redo">Redo</button>
+        <button @onclick="Connect">Connect selected task</button>
+        <button @onclick="TrackAnchor">Track selected anchor</button>
+        <button @onclick="Close">Close document</button>
+        <button @onclick="TaskTool">Place task</button>
+        <button draggable="true" @ondragstart="BeginDrop" @ondragend="CancelDrop">Drag task to canvas</button>
+        <button @onclick="Focus">Focus canvas</button>
+        <button @onclick="MeasureViewport">Measure 30 viewport operations</button>
+        <button @onclick="MeasureReplacement">Measure 20 replacements</button>
+        <button @onclick="MeasureAttachment">Measure 20 attachments</button>
+    </div>
+    <label>Host notes <input @bind="_notes" /></label>
+    <p role="status">@_status</p>
+    <p>Access: @(_readOnly ? "ReadOnly" : "Editable"); lifecycle: @_state?.Lifecycle; runtime: @_state?.Runtime; surface: @_state?.Surface;
+        revision: @(_state?.Guards.Document.Value.HasValue == true ? _state.Guards.Document.Value.Value.Revision.ToString() : "none");
+        selection: @(_state?.Selection.Value.HasValue == true ? _state.Selection.Value.Value.Representations.Length : 0);
+        frame: @(_state?.SurfaceInfo.Value.HasValue == true && _state.SurfaceInfo.Value.Value.LastCompletedFrame.Value.HasValue ? _state.SurfaceInfo.Value.Value.LastCompletedFrame.Value.Value.Number : 0)</p>
+    @if (_session is not null && _mounted)
+    {
+        <div style="border:1px solid #bbb;width:@(_narrow ? "65%" : "100%");height:@(_zeroSize ? "0" : "580px");overflow:hidden"
+             @ondragover="PreviewDrop" @ondragover:preventDefault @ondrop="CommitDrop" @ondrop:preventDefault>
+            <DiagramCanvas @key="_session" Session="_session" AccessibleName="Surface demonstration diagram" Style="width:100%;height:100%" />
+        </div>
+    }
+    <p>Fixture: @_fixture</p>
+    <p>Context: @_contextText</p>
+    @if (_anchor is { IsClipped: false } anchor)
+    {
+        <span aria-label="Host anchor marker" style="@FormattableString.Invariant($"position:fixed;left:{anchor.ClientPosition.X}px;top:{anchor.ClientPosition.Y}px;transform:translate(-50%,-50%);pointer-events:none;color:#b00035;font-weight:bold;z-index:10")">âŠ•</span>
+    }
+    @if (_actions is not null)
+    {
+        <div aria-label="Host context actions" style="display:flex;gap:6px;flex-wrap:wrap">
+            @foreach (var action in _actions.Actions.Where(a => a.Visible).Take(24))
+            {
+                <button disabled="@(!action.Available)" @onclick="() => Invoke(action)">@action.Label</button>
+            }
+            <button @onclick="Dismiss">Dismiss context</button>
+        </div>
+    }
+    <pre style="white-space:pre-wrap">@_measurements</pre>
+</main>
+
+@code {
+    private IDiagramSession? _session;
+    private DiagramState? _state;
+    private CancellationTokenSource? _watchCancellation;
+    private Task? _watch;
+    private bool _mounted = true, _zeroSize, _narrow, _readOnly;
+    private string _fixture = "12 tasks";
+    private string _status = "Load a document to begin.", _notes = "", _contextText = "none", _measurements = "";
+    private ContextSnapshot? _context;
+    private ActionCatalog? _actions;
+    private InteractionToken? _drop;
+    private TargetRef? _anchorTarget;
+    private AnchorSnapshot? _anchor;
+    private TaskCompletionSource? _hostRender;
+    protected override Task OnInitializedAsync() => NewSession(false);
+    protected override Task OnAfterRenderAsync(bool firstRender) { _hostRender?.TrySetResult(); return Task.CompletedTask; }
+    private async Task NewSession(bool readOnly)
+    {
+        await StopSession();
+        _readOnly = readOnly;
+        _session = (await Factory.CreateAsync(new(readOnly ? NativeAccessMode.ReadOnly : NativeAccessMode.Editable,
+            CanvasSurfaceTemplates.Contributions(), new()))).Value.Value;
+        _state = _session.CaptureState();
+        _watchCancellation = new();
+        _watch = Watch(_session, _watchCancellation.Token);
+        _context = null; _actions = null; _drop = null;
+        _anchorTarget = null; _anchor = null;
+        _status = "Session created. Load a fixture after the canvas attaches.";
+    }
+    private async Task Watch(IDiagramSession session, CancellationToken token)
+    {
+        try
+        {
+            await foreach (var notification in session.WatchAsync(new(), token))
+            {
+                if (!ReferenceEquals(session, _session)) break;
+                _state = notification.State;
+                if (notification.Kind == DiagramNotificationKind.ContextRequested && notification.Context is { } context)
+                {
+                    await Dismiss();
+                    _context = context;
+                    _contextText = string.Join(", ", context.Targets) + "; source=" + context.Source + "; part=" + context.ActualPart?.Kind;
+                    var actions = await session.Actions.GetAsync(context.Token, new(), token);
+                    _actions = actions.Value.HasValue ? actions.Value.Value : null;
+                }
+                if (notification.Kind == DiagramNotificationKind.HostInputRequested) _status = "Host input requested: " + notification.InputRequest?.Kind;
+                if (!_state.RuntimeDiagnostics.IsEmpty || !_state.SurfaceDiagnostics.IsEmpty)
+                    _status = string.Join("; ", _state.RuntimeDiagnostics.Concat(_state.SurfaceDiagnostics).Select(d => d.Code + ": " + d.Message));
+                if (notification.Kind is DiagramNotificationKind.FrameCompleted or DiagramNotificationKind.AnchorMappingChanged or DiagramNotificationKind.ViewportChanged or DiagramNotificationKind.SurfaceChanged)
+                    await RefreshAnchor();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+    private Task<bool> Load(int count) => Load("sample:" + count, count + " tasks");
+    private async Task<bool> Load(string template, string description)
+    {
+        if (_session is null) return false;
+        await CancelDrop(); await Dismiss();
+        var state = _session.CaptureState();
+        DocumentInstallationExpectation expected = state.Guards.Session.Value.HasValue ? new DocumentInstallationExpectation.Empty(state.Guards.Session.Value.Value)
+            : new DocumentInstallationExpectation.Active(state.Guards.Document.Value.Value);
+        var result = await _session.Documents.CreateAsync(new(template, ActionArguments.Empty, new()), expected);
+        _status = result.Status + " " + string.Join("; ", result.Diagnostics.Select(d => d.Code + ": " + d.Message));
+        if (result.Value.HasValue) { _fixture = description; return await Idle(); }
+        return false;
+    }
+    private async Task<bool> Idle()
+    {
+        var state = _session!.CaptureState();
+        var result = await _session.WaitForIdleAsync(new(state.Guards.Document.Value.Value.AttachmentId, Timeout: TimeSpan.FromSeconds(30), Stages: IdleStages.Session | IdleStages.Runtime | IdleStages.Frame));
+        if (result.Status != OperationStatus.Succeeded) _status = "Frame wait: " + result.Status + " " + string.Join("; ", result.Diagnostics.Select(d => d.Code));
+        return result.Status == OperationStatus.Succeeded;
+    }
+    private async Task Fit() { if (View is { } view) _status = (await _session!.Viewport.ApplyAsync(new ViewportIntent.FitContent(), view)).Status.ToString(); }
+    private async Task Zoom() { if (View is { } view) _status = (await _session!.Viewport.ApplyAsync(new ViewportIntent.ZoomBy(1.1), view)).Status.ToString(); }
+    private ViewGuard? View => _session?.CaptureState().Guards.View.Value.HasValue == true ? _session.CaptureState().Guards.View.Value.Value : null;
+    private async Task Undo() { if (_state?.Guards.History.Value.HasValue == true) _status = (await _session!.History.UndoAsync(_session.CaptureState().Guards.History.Value.Value)).Status.ToString(); }
+    private async Task Redo() { if (_state?.Guards.History.Value.HasValue == true) _status = (await _session!.History.RedoAsync(_session.CaptureState().Guards.History.Value.Value)).Status.ToString(); }
+    private async Task Connect()
+    {
+        var state = _session?.CaptureState();
+        if (state?.Guards.Geometry.Value.HasValue == true && state.Selection.Value.Value.Representations.Length == 1)
+            _status = (await _session!.Editing.BeginAsync(new(InteractionKind.Connect, state.Selection.Value.Value.Representations,
+                RegisteredOperationId: "bpmn:connection-creation/sequence-flow"), state.Guards.Geometry.Value.Value)).Status.ToString();
+    }
+    private async Task TrackAnchor()
+    {
+        var selection = _session?.CaptureState().Selection;
+        _anchorTarget = selection?.Value.HasValue == true && selection.Value.Value.Representations.Length == 1 ? selection.Value.Value.Representations[0] : null;
+        await RefreshAnchor();
+    }
+    private async Task RefreshAnchor()
+    {
+        _anchor = null;
+        if (_anchorTarget is not null && View is { } view)
+        {
+            var result = await _session!.Viewport.GetAnchorAsync(new(_anchorTarget), view);
+            if (result.Value.HasValue) _anchor = result.Value.Value;
+        }
+    }
+    private async Task Close()
+    {
+        await CancelDrop(); await Dismiss(); _anchorTarget = null; _anchor = null;
+        if (_session?.CaptureState().Guards.Document.Value.HasValue == true)
+            _status = (await _session.CloseDocumentAsync(_session.CaptureState().Guards.Document.Value.Value)).Status.ToString();
+    }
+    private async Task TaskTool() { if (View is { } view) _status = (await _session!.Toolbox.ActivateAsync(new(new("bpmn:toolbox:task"), ActionArguments.Empty), view)).Status.ToString(); }
+    private async Task BeginDrop() { if (View is { } view) { var result = await _session!.Toolbox.BeginExternalDropAsync(new(new("bpmn:toolbox:task"), ActionArguments.Empty), view); _drop = result.Value.HasValue ? result.Value.Value : null; _status = result.Status.ToString(); } }
+    private ClientPointRequest? Point(DragEventArgs e) => _session?.CaptureState().SurfaceInfo.Value.HasValue == true ? new(_session.CaptureState().SurfaceInfo.Value.Value.Lease, new(e.ClientX, e.ClientY)) : null;
+    private async Task PreviewDrop(DragEventArgs e) { if (_drop is not null && Point(e) is { } p) await _session!.Toolbox.PreviewExternalDropAsync(_drop, p); }
+    private async Task CommitDrop(DragEventArgs e) { if (_drop is { } drop && Point(e) is { } p) { _drop = null; _status = (await _session!.Toolbox.CommitExternalDropAsync(drop, p)).Status.ToString(); } }
+    private async Task CancelDrop() { if (_drop is { } drop) { _drop = null; await _session!.Editing.CancelAsync(drop); } }
+    private async Task Focus() { if (_state?.SurfaceInfo.Value.HasValue == true) await _session!.Viewport.FocusCanvasAsync(_session.CaptureState().SurfaceInfo.Value.Value.Lease); }
+    private async Task ToggleMount() { await CancelDrop(); _mounted = !_mounted; }
+    private async Task Invoke(ActionDescriptor action) { if (action.Token is not null) { var result = await _session!.Actions.InvokeAsync(action.Token, ActionArguments.Empty); _status = result.Status + " " + string.Join("; ", result.Diagnostics.Select(d => d.Code)); } }
+    private async Task Dismiss() { if (_context is { } context && _session is not null) await _session.Contexts.ReleaseAsync(context.Token); _context = null; _actions = null; }
+    private async Task MeasureViewport()
+    {
+        if (View is null) return;
+        var samples = new List<double>();
+        for (var i = 0; i < 35; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            var result = await _session!.Viewport.ApplyAsync(new ViewportIntent.Pan(new VectorD(i % 2 == 0 ? 8 : -8, 0)), View!);
+            if (!await Idle() || result.Status != OperationStatus.Succeeded) { _status = result.Status.ToString(); return; }
+            if (i >= 5) samples.Add(watch.Elapsed.TotalMilliseconds);
+        }
+        samples.Sort(); _measurements += $"Viewport {_fixture}: n=30, warmup=5, p95={samples[28]:F3} ms; max={samples[^1]:F3} ms (renderer completion, not paint).\n";
+    }
+    private async Task MeasureReplacement()
+    {
+        if (_session?.CaptureState().Guards.Document.IsAvailable != true) return;
+        var source = _session.Documents.Capture().Value.Value.Document;
+        var native = new Inceptus.DiagramEngine.Runtime.Documents.NativeDocumentService(CanvasSurfaceTemplates.Contributions().AnchorPolicies);
+        var prepared = await native.PrepareAsync(source, new NativePreparationOptions());
+        if (!prepared.Value.HasValue) { _status = "Preparation: " + prepared.Status; return; }
+        var samples = new List<double>();
+        for (var i = 0; i < 23; i++)
+        {
+            var guard = _session.CaptureState().Guards.Document.Value.Value;
+            var watch = Stopwatch.StartNew();
+            var result = await _session.Documents.ReplaceAsync(prepared.Value.Value, new(new DocumentInstallationExpectation.Active(guard), new()));
+            if (result.Status != OperationStatus.Succeeded || !await Idle()) { _status = "Replacement: " + result.Status; return; }
+            var elapsed = watch.Elapsed.TotalMilliseconds;
+            if (i >= 3) samples.Add(elapsed);
+            _status = $"Replacement {i + 1}/23: {elapsed:F3} ms";
+            await InvokeAsync(StateHasChanged);
+        }
+        samples.Sort(); _measurements += $"Prepared replacement {_fixture}: n=20, warmup=3, p95={samples[18]:F3} ms; max={samples[^1]:F3} ms (strict replacement through renderer completion).\n";
+    }
+    private async Task RenderHost()
+    {
+        _hostRender = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await InvokeAsync(StateHasChanged);
+        await _hostRender.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        _hostRender = null;
+    }
+    private async Task MeasureAttachment()
+    {
+        if (_session?.CaptureState().Guards.Document.IsAvailable != true) return;
+        var samples = new List<double>();
+        for (var i = 0; i < 23; i++)
+        {
+            await CancelDrop(); _mounted = false; await RenderHost();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await foreach (var notification in _session.WatchAsync(new(), timeout.Token))
+                if (notification.State.Surface == DiagramSurfaceStatus.Detached) break;
+            var watch = Stopwatch.StartNew(); _mounted = true; await RenderHost();
+            await foreach (var notification in _session.WatchAsync(new(), timeout.Token))
+                if (notification.State.Guards.Geometry.IsAvailable) break;
+            if (!await Idle()) return;
+            var elapsed = watch.Elapsed.TotalMilliseconds;
+            if (i >= 3) samples.Add(elapsed);
+            _status = $"Attachment {i + 1}/23: {elapsed:F3} ms";
+            await InvokeAsync(StateHasChanged);
+        }
+        samples.Sort(); _measurements += $"Attach {_fixture}: n=20, warmup=3, p95={samples[18]:F3} ms; max={samples[^1]:F3} ms (host mount through renderer completion).\n";
+    }
+    private async Task StopSession()
+    {
+        if (_watchCancellation is not null) await _watchCancellation.CancelAsync();
+        if (_watch is not null) await _watch;
+        if (_session is not null) await _session.DisposeAsync();
+        _watchCancellation?.Dispose(); _watchCancellation = null; _watch = null;
+    }
+    public async ValueTask DisposeAsync() => await StopSession();
+}

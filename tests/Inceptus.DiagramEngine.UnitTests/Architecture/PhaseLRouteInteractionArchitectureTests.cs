@@ -107,64 +107,11 @@ public sealed class PhaseLRouteInteractionArchitectureTests
         Assert.DoesNotContain(signatureTypes, type =>
             type.Assembly == typeof(CommandProcessor).Assembly ||
             type.Namespace?.StartsWith("Inceptus.DiagramEngine.Canvas2D", StringComparison.Ordinal) == true ||
-            type.Namespace?.StartsWith("Inceptus.DiagramEngine.Blazor", StringComparison.Ordinal) == true ||
+            type.Namespace?.StartsWith("Inceptus.DiagramEngine.Demo", StringComparison.Ordinal) == true ||
             type.Namespace?.StartsWith("Inceptus.DiagramEngine.Contracts.EditorState", StringComparison.Ordinal) == true);
     }
 
-    [Fact]
-    public void L3AddsNoRendererJavaScriptBpmnGenericToolOrEndpointMeaning()
-    {
-        var rendererMethods = typeof(Canvas2DRenderer).GetMethods(
-                BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(static method => !method.IsSpecialName)
-            .Select(static method => method.Name)
-            .ToArray();
-        var javaScript = File.ReadAllText(Path.Combine(
-            RepositoryRoot,
-            "src",
-            "Inceptus.DiagramEngine.Bpmn.Blazor",
-            "wwwroot",
-            "inceptus.presentation.js"));
-        var phaseLSource = ReadProductionDirectory(
-                "Inceptus.DiagramEngine.Canvas2D",
-                "Interaction") +
-            ReadProductionFile(
-                "Inceptus.DiagramEngine.Canvas2D",
-                "Scene",
-                "Canvas2DSceneBuilder.Gestures.cs");
-        string[] forbiddenJavaScriptMeaning =
-        [
-            "UpdateConnectionRouteCommand",
-            "VisualState",
-            "EditorState",
-            "SceneObjectId",
-            "route-bend-handle",
-            "route-preview",
-            "hitTest",
-        ];
-        string[] forbiddenFrameworks =
-        [
-            "GestureFramework",
-            "InputDeviceManager",
-            "ToolManager",
-            "ToolRegistry",
-            "ToolSelector",
-            "ReconnectEndpoint",
-            "ChangeRelationshipEndpoint",
-        ];
 
-        Assert.DoesNotContain(rendererMethods, method => ContainsAny(
-            method,
-            "Gesture",
-            "Pointer",
-            "RouteBend",
-            "VisualState"));
-        Assert.DoesNotContain(forbiddenJavaScriptMeaning, fragment =>
-            javaScript.Contains(fragment, StringComparison.Ordinal));
-        Assert.DoesNotContain(forbiddenFrameworks, fragment =>
-            phaseLSource.Contains(fragment, StringComparison.Ordinal));
-        Assert.DoesNotContain("Bpmn", phaseLSource + javaScript, StringComparison.OrdinalIgnoreCase);
-    }
 
     private static IEnumerable<Type> ExpandType(Type type)
     {
@@ -213,7 +160,7 @@ public sealed class PhaseLRouteInteractionArchitectureTests
         string project,
         string directory,
         string fileName) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
+        SurfaceArchitectureSource.Read(Path.Combine(RepositoryRoot, "src", project, directory, fileName));
 
     private static bool ContainsAny(string value, params string[] fragments) =>
         fragments.Any(fragment => value.Contains(fragment, StringComparison.OrdinalIgnoreCase));

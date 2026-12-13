@@ -98,7 +98,7 @@ internal static class Canvas2DDecorationComposer
         return result.ToImmutable();
     }
 
-    private static ImmutableArray<Canvas2DDecorationPart> CreateParts(Canvas2DScene scene, DocumentSnapshot document)
+    internal static ImmutableArray<Canvas2DDecorationPart> CreateParts(Canvas2DScene scene, DocumentSnapshot document)
     {
         var parts = ImmutableArray.CreateBuilder<Canvas2DDecorationPart>();
         foreach (var item in scene.Items)

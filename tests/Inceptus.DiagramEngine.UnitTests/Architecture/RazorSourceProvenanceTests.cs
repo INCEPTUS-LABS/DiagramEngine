@@ -68,11 +68,14 @@ public sealed class RazorSourceProvenanceTests
         Assert.Equal(before, File.ReadAllBytes(fixture.Source));
     }
 
-    [Fact]
-    public void ReleaseMappingUsesSdkGenerationAndPreservesDebugGenerationAndEmbeddedSources()
+
+
+    [Theory]
+    [InlineData("tests/Inceptus.DiagramEngine.UnitTests/Architecture/Fixtures/DiagramEngine1x/Inceptus.DiagramEngine.Bpmn.Blazor.xml")]
+    [InlineData("src/Inceptus.DiagramEngine.Blazor/Inceptus.DiagramEngine.Blazor.csproj")]
+    public void ReleaseMappingUsesSdkGenerationAndPreservesDebugGenerationAndEmbeddedSources(string projectPath)
     {
-        var project = XDocument.Load(Path.Combine(RepositoryRoot,
-            "src/Inceptus.DiagramEngine.Bpmn.Blazor/Inceptus.DiagramEngine.Bpmn.Blazor.csproj"));
+        var project = XDocument.Load(Path.Combine(RepositoryRoot, projectPath));
         var generation = Assert.Single(project.Descendants("UseRazorSourceGenerator"));
         Assert.Equal("false", generation.Value);
         Assert.Equal("'$(Configuration)' == 'Release'", (string?)generation.Parent!.Attribute("Condition"));

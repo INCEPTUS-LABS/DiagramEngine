@@ -7,7 +7,7 @@ using Inceptus.DiagramEngine.Contracts.Geometry;
 namespace Inceptus.DiagramEngine.Canvas2D.Export;
 
 /// <summary>Native vector serialization. No browser, model validation or rasterization is involved.</summary>
-public static class SvgGraphicalExporter
+internal static class SvgGraphicalExporter
 {
     public static GraphicalExportResult Export(PreparedGraphicalScene scene,
         GraphicalExportResources? resources = null, CancellationToken cancellationToken = default)

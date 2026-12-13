@@ -6,7 +6,7 @@ using Inceptus.DiagramEngine.Contracts.Presentation;
 namespace Inceptus.DiagramEngine.Canvas2D.EditingSession;
 
 /// <summary>Outcome of a versioned transient input submission, separate from input acceptance.</summary>
-public enum Canvas2DDecorationUpdateStatus
+internal enum Canvas2DDecorationUpdateStatus
 {
     /// <summary>The requested input and native base were acknowledged by the renderer.</summary>
     Presented,
@@ -53,7 +53,7 @@ public sealed record Canvas2DDecorationPresentation
 /// Acceptance commits the input revision even when composition or graphics subsequently fail.
 /// A failed composition may acknowledge a native-only frame; a graphics failure acknowledges none.
 /// </summary>
-public sealed record Canvas2DDecorationUpdateResult
+internal sealed record Canvas2DDecorationUpdateResult
 {
     public Canvas2DDecorationUpdateResult(Canvas2DDecorationUpdateStatus status, bool accepted,
         long inputRevision, Canvas2DDecorationPresentation? presentation, ImmutableArray<Diagnostic> diagnostics)
